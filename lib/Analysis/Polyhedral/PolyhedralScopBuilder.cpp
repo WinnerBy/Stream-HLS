@@ -3,6 +3,7 @@
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h"
 
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/raw_ostream.h"
@@ -24,6 +25,14 @@ static std::string printAffineMap(AffineMap map) {
 
 static std::string unavailableText() { return "<unavailable>"; }
 
+static std::string memrefTupleName(MemRefId memrefId) {
+  return "M" + std::to_string(memrefId);
+}
+
+static std::string stmtTupleName(StmtId stmtId) {
+  return "S" + std::to_string(stmtId);
+}
+
 struct BuilderContext {
   func::FuncOp func;
   PolyhedralScop scop;
@@ -39,9 +48,11 @@ struct BuilderContext {
     return scop.memrefs.size() - 1;
   }
 
-  unsigned makeAccess(Operation *op, AccessKind kind, AffineMap map) {
+  unsigned makeAccess(Operation *op, AccessKind kind, AffineMap map,
+                      StmtId stmtIdForTuple) {
     PolyhedralAccess access;
     access.accessId = scop.accesses.size();
+    access.stmtId = stmtIdForTuple;
     access.op = op;
     access.kind = kind;
     access.guardKind = detectGuardKind(op, func);
@@ -53,6 +64,7 @@ struct BuilderContext {
       access.memref = storeOp.getMemRef();
     }
     access.memrefId = getOrCreateMemRefId(access.memref);
+    access.accessTupleName = memrefTupleName(access.memrefId);
 
     if (auto domain = buildDomainTextForOp(op))
       access.domainText = *domain;
@@ -66,11 +78,6 @@ struct BuilderContext {
       access.relationText = *relation;
     else
       access.relationText = unavailableText();
-
-    if (auto islRelation = tryConvertRelationToIsl(access.relationText))
-      access.islRelationText = *islRelation;
-    else
-      access.islRelationText = unavailableText();
 
     scop.accesses.push_back(access);
     assignedAccessOps.insert(op);
@@ -86,6 +93,7 @@ struct BuilderContext {
                                 Operation *rootOp, Block *block) {
     PolyhedralStmt stmt;
     stmt.stmtId = scop.statements.size();
+    stmt.domainTupleName = stmtTupleName(stmt.stmtId);
     stmt.kind = kind;
     stmt.anchor = anchor;
     stmt.rootOp = rootOp;
@@ -94,6 +102,51 @@ struct BuilderContext {
     if (anchor)
       collectEnclosingLoopBand(anchor, func, stmt.loopBand);
     return stmt;
+  }
+
+  void populateIslForAccess(unsigned accessId, llvm::StringRef stmtTupleName) {
+    PolyhedralAccess &access = scop.accesses[accessId];
+    if (access.guardKind == GuardKind::AffineIf) {
+      access.islRelationText =
+          unavailableIslText("guarded access ISL conversion pending");
+      return;
+    }
+    auto relation = buildRelationForAccess(access.op);
+    if (!relation) {
+      access.islRelationText = unavailableIslText("relation extraction failed");
+      return;
+    }
+    auto islMap = convertRelationToIslMap(*relation, stmtTupleName,
+                                          access.accessTupleName);
+    access.islRelationText = islMap.text;
+    if (!islMap.parsed && !islMap.parseError.empty())
+      access.islRelationText += " (" + islMap.parseError + ")";
+  }
+
+  void populateIslForStatement(PolyhedralStmt &stmt) {
+    auto domain = buildDomainConstraintsForOp(
+        stmt.rootOp ? stmt.rootOp : stmt.anchor);
+    if (domain) {
+      auto islDomain =
+          convertConstraintsToIslSet(*domain, stmt.domainTupleName);
+      stmt.islDomainText = islDomain.text;
+      if (!islDomain.parsed && !islDomain.parseError.empty())
+        stmt.islDomainText += " (" + islDomain.parseError + ")";
+    } else {
+      stmt.islDomainText = unavailableIslText("domain extraction failed");
+    }
+
+    auto dimNames = buildScheduleDimNames(stmt.loopBand);
+    auto islSchedule =
+        buildScheduleIslMap(stmt.domainTupleName, dimNames, stmt.lexicalOrder);
+    stmt.islScheduleText = islSchedule.text;
+#if STREAMHLS_ENABLE_POLYHEDRAL
+    if (!islSchedule.parsed)
+      stmt.islScheduleText =
+          unavailableIslText(islSchedule.parseError.empty()
+                                   ? "schedule parse failed"
+                                   : islSchedule.parseError);
+#endif
   }
 
   void finalizeStatement(PolyhedralStmt &stmt) {
@@ -110,23 +163,44 @@ struct BuilderContext {
 
     switch (stmt.kind) {
     case StatementKind::WriteRooted:
-      stmt.name = "S" + std::to_string(stmt.stmtId) + "_write";
+      stmt.name = stmt.domainTupleName + "_write";
       ++scop.writeRootedStmtCount;
       break;
     case StatementKind::AffineBlock:
-      stmt.name = "S" + std::to_string(stmt.stmtId) + "_block";
+      stmt.name = stmt.domainTupleName + "_block";
       ++scop.affineBlockStmtCount;
       break;
     case StatementKind::AccessCentric:
-      stmt.name = "S" + std::to_string(stmt.stmtId) + "_access";
+      stmt.name = stmt.domainTupleName + "_access";
       ++scop.accessCentricStmtCount;
       break;
     default:
-      stmt.name = "S" + std::to_string(stmt.stmtId);
+      stmt.name = stmt.domainTupleName;
       break;
     }
 
+    populateIslForStatement(stmt);
+    for (AccessId accessId : stmt.accessIds)
+      populateIslForAccess(accessId, stmt.domainTupleName);
+
     scop.statements.push_back(std::move(stmt));
+  }
+
+  void collectSameBlockPrecedingLoads(affine::AffineStoreOp storeOp,
+                                      PolyhedralStmt &stmt) {
+    Operation *store = storeOp.getOperation();
+    Block *block = store->getBlock();
+    for (Operation &op : block->getOperations()) {
+      if (&op == store)
+        break;
+      if (assignedAccessOps.contains(&op))
+        continue;
+      if (auto loadOp = dyn_cast<affine::AffineLoadOp>(&op)) {
+        unsigned loadAccessId = makeAccess(&op, AccessKind::Read,
+                                           loadOp.getAffineMap(), stmt.stmtId);
+        attachAccessToStmt(loadAccessId, stmt);
+      }
+    }
   }
 
   void buildWriteRootedStatements() {
@@ -140,19 +214,24 @@ struct BuilderContext {
                                  block);
 
       unsigned storeAccessId =
-          makeAccess(store, AccessKind::MustWrite, storeOp.getAffineMap());
+          makeAccess(store, AccessKind::MustWrite, storeOp.getAffineMap(),
+                     stmt.stmtId);
       attachAccessToStmt(storeAccessId, stmt);
 
-      for (Operation &op : block->getOperations()) {
-        if (&op == store)
-          break;
-        if (assignedAccessOps.contains(&op))
-          continue;
-        if (auto loadOp = dyn_cast<affine::AffineLoadOp>(&op)) {
-          unsigned loadAccessId = makeAccess(&op, AccessKind::Read,
-                                             loadOp.getAffineMap());
+      BackwardSliceResult slice = collectConservativeBackwardSlice(storeOp);
+      if (slice.success) {
+        stmt.internalOps = std::move(slice.internalOps);
+        for (Operation *loadOp : slice.loadOps) {
+          if (assignedAccessOps.contains(loadOp))
+            continue; // shared-load: first owner wins
+          auto affineLoad = cast<affine::AffineLoadOp>(loadOp);
+          unsigned loadAccessId =
+              makeAccess(loadOp, AccessKind::Read, affineLoad.getAffineMap(),
+                         stmt.stmtId);
           attachAccessToStmt(loadAccessId, stmt);
         }
+      } else {
+        collectSameBlockPrecedingLoads(storeOp, stmt);
       }
 
       finalizeStatement(stmt);
@@ -177,11 +256,11 @@ struct BuilderContext {
       for (Operation *op : pendingOps) {
         if (auto loadOp = dyn_cast<affine::AffineLoadOp>(op)) {
           unsigned accessId =
-              makeAccess(op, AccessKind::Read, loadOp.getAffineMap());
+              makeAccess(op, AccessKind::Read, loadOp.getAffineMap(), stmt.stmtId);
           attachAccessToStmt(accessId, stmt);
         } else if (auto storeOp = dyn_cast<affine::AffineStoreOp>(op)) {
           unsigned accessId = makeAccess(op, AccessKind::MustWrite,
-                                        storeOp.getAffineMap());
+                                        storeOp.getAffineMap(), stmt.stmtId);
           attachAccessToStmt(accessId, stmt);
           if (!stmt.rootOp)
             stmt.rootOp = op;
@@ -198,7 +277,7 @@ struct BuilderContext {
         return;
       auto stmt =
           beginStatement(StatementKind::AccessCentric, op, op, op->getBlock());
-      unsigned accessId = makeAccess(op, kind, map);
+      unsigned accessId = makeAccess(op, kind, map, stmt.stmtId);
       attachAccessToStmt(accessId, stmt);
       finalizeStatement(stmt);
     };
@@ -211,6 +290,75 @@ struct BuilderContext {
       handleAccess(storeOp.getOperation(), AccessKind::MustWrite,
                    storeOp.getAffineMap());
     });
+  }
+
+  void buildUnionMaps() {
+    std::string domainUnion;
+    SmallVector<std::string, 8> islDomains;
+    SmallVector<std::string, 8> readMaps;
+    SmallVector<std::string, 8> writeMaps;
+    SmallVector<std::string, 8> scheduleMaps;
+    SmallVector<std::string, 8> islReadMaps;
+    SmallVector<std::string, 8> islWriteMaps;
+    SmallVector<std::string, 8> islScheduleMaps;
+
+    auto appendText = [](std::string &dst, llvm::StringRef piece) {
+      if (piece.empty() || piece.starts_with("<unavailable"))
+        return;
+      if (!dst.empty())
+        dst += "; ";
+      dst += piece.str();
+    };
+
+    for (const PolyhedralStmt &stmt : scop.statements) {
+      appendText(domainUnion, stmt.domainText);
+      if (!llvm::StringRef(stmt.islDomainText).starts_with("<unavailable"))
+        islDomains.push_back(stmt.islDomainText);
+      if (!llvm::StringRef(stmt.islScheduleText).starts_with("<unavailable"))
+        islScheduleMaps.push_back(stmt.islScheduleText);
+      appendText(scop.scheduleUnionMapText, stmt.islScheduleText);
+
+      for (AccessId accessId : stmt.accessIds) {
+        const PolyhedralAccess &access = scop.accesses[accessId];
+        if (llvm::StringRef(access.islRelationText).starts_with("<unavailable"))
+          continue;
+        if (access.kind == AccessKind::Read) {
+          readMaps.push_back(access.relationText);
+          islReadMaps.push_back(access.islRelationText);
+        } else if (access.kind == AccessKind::MustWrite) {
+          writeMaps.push_back(access.relationText);
+          islWriteMaps.push_back(access.islRelationText);
+        }
+      }
+    }
+
+    scop.unionDomainText = domainUnion.empty() ? unavailableText() : domainUnion;
+
+    auto joinPresburgerMaps = [](const SmallVector<std::string, 8> &maps) {
+      std::string joined;
+      for (llvm::StringRef map : maps) {
+        if (map.empty() || map.starts_with("<unavailable"))
+          continue;
+        if (!joined.empty())
+          joined += "; ";
+        joined += map.str();
+      }
+      return joined.empty() ? unavailableText() : joined;
+    };
+
+    scop.readUnionMapText = joinPresburgerMaps(readMaps);
+    scop.writeUnionMapText = joinPresburgerMaps(writeMaps);
+    if (scop.scheduleUnionMapText.empty())
+      scop.scheduleUnionMapText = unavailableText();
+
+    auto islDomainUnion = unionIslSets(islDomains);
+    scop.islUnionDomainText = islDomainUnion.text;
+    auto islReadUnion = unionIslMaps(islReadMaps);
+    scop.islReadUnionMapText = islReadUnion.text;
+    auto islWriteUnion = unionIslMaps(islWriteMaps);
+    scop.islWriteUnionMapText = islWriteUnion.text;
+    auto islScheduleUnion = unionIslMaps(islScheduleMaps);
+    scop.islScheduleUnionMapText = islScheduleUnion.text;
   }
 };
 
@@ -232,6 +380,7 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   ctx.buildWriteRootedStatements();
   ctx.buildAffineBlockStatements();
   ctx.buildAccessCentricFallback();
+  ctx.buildUnionMaps();
 
   return std::move(ctx.scop);
 }

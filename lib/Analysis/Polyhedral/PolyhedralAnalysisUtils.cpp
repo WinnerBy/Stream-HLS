@@ -27,16 +27,30 @@ std::string polyhedral::relationToString(
 
 std::optional<std::string>
 polyhedral::buildDomainTextForOp(Operation *op) {
+  if (auto cst = buildDomainConstraintsForOp(op))
+    return constraintsToString(*cst);
+  return std::nullopt;
+}
+
+std::optional<std::string>
+polyhedral::buildRelationTextForAccess(Operation *op) {
+  if (auto relation = buildRelationForAccess(op))
+    return relationToString(*relation);
+  return std::nullopt;
+}
+
+std::optional<mlir::affine::FlatAffineValueConstraints>
+polyhedral::buildDomainConstraintsForOp(Operation *op) {
   if (!op)
     return std::nullopt;
   mlir::affine::FlatAffineValueConstraints domain;
   if (failed(getOpIndexSet(op, &domain)))
     return std::nullopt;
-  return constraintsToString(domain);
+  return domain;
 }
 
-std::optional<std::string>
-polyhedral::buildRelationTextForAccess(Operation *op) {
+std::optional<mlir::affine::FlatAffineRelation>
+polyhedral::buildRelationForAccess(Operation *op) {
   if (!op)
     return std::nullopt;
   if (!isa<AffineReadOpInterface, AffineWriteOpInterface>(op))
@@ -45,7 +59,7 @@ polyhedral::buildRelationTextForAccess(Operation *op) {
   mlir::affine::FlatAffineRelation relation;
   if (failed(access.getAccessRelation(relation)))
     return std::nullopt;
-  return relationToString(relation);
+  return relation;
 }
 
 GuardKind polyhedral::detectGuardKind(Operation *op, func::FuncOp func) {
@@ -82,6 +96,14 @@ std::string polyhedral::buildScheduleText(
   }
   os << "; lexical=" << lexicalOrder << ")";
   return os.str();
+}
+
+llvm::SmallVector<std::string, 6> polyhedral::buildScheduleDimNames(
+    const SmallVectorImpl<affine::AffineForOp> &band) {
+  llvm::SmallVector<std::string, 6> names;
+  for (unsigned i = 0; i < band.size(); ++i)
+    names.push_back("d" + std::to_string(i));
+  return names;
 }
 
 std::string polyhedral::buildEffectiveDomainText(const std::string &domainText,

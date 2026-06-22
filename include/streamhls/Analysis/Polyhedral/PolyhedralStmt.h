@@ -25,14 +25,18 @@ enum class StatementKind {
 struct PolyhedralStmt {
   StmtId stmtId = 0;
   std::string name;
+  std::string domainTupleName;
   StatementKind kind = StatementKind::Unknown;
   Operation *anchor = nullptr;
   Operation *rootOp = nullptr;
   Block *block = nullptr;
   llvm::SmallVector<affine::AffineForOp, 6> loopBand;
   llvm::SmallVector<AccessId, 8> accessIds;
+  llvm::SmallVector<Operation *, 8> internalOps;
   std::string domainText;
   std::string scheduleText;
+  std::string islDomainText;
+  std::string islScheduleText;
   unsigned lexicalOrder = 0;
 };
 

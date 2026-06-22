@@ -59,10 +59,11 @@ Branch: `polyhedral-isl-mvp`
 
 Implemented:
 
-- `Analysis/Polyhedral/*`
 - grouped statement builder
-- human/json dump
-- ISL smoke when option on
+- ISL domain/schedule + access relation conversion (limited)
+- scop union dump
+- backward slice utils
+- human/json dump with `scop_unions`
 
 Verified:
 

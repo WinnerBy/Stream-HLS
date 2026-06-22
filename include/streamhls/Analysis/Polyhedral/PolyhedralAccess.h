@@ -31,6 +31,7 @@ struct PolyhedralAccess {
   Value memref;
   AccessKind kind = AccessKind::Read;
   GuardKind guardKind = GuardKind::None;
+  std::string accessTupleName;
   std::string affineMapText;
   std::string domainText;
   std::string effectiveDomainText;

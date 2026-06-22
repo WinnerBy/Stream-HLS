@@ -37,6 +37,14 @@ static void printJsonString(llvm::StringRef value, llvm::raw_ostream &os) {
   os << "\"";
 }
 
+static void printInternalOps(const PolyhedralStmt &stmt, llvm::raw_ostream &os) {
+  os << stmt.internalOps.size();
+  for (Operation *op : stmt.internalOps) {
+    os << " ";
+    printOp(op, os);
+  }
+}
+
 } // namespace
 
 void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
@@ -45,7 +53,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "streamhls-dump-polyhedral-info\n";
   os << "  function: " << scop.functionName << "\n";
   os << "  stage: " << scop.stageName << "\n";
-  os << "  polyhedral-mode: " << scop.groupingMode << "\n";
+  os << "  grouping_mode: " << scop.groupingMode << "\n";
   os << "  affine.for: " << scop.affineForCount << "\n";
   os << "  affine.load: " << scop.affineLoadCount << "\n";
   os << "  affine.store: " << scop.affineStoreCount << "\n";
@@ -59,10 +67,20 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "  compute-deps: " << (computeDeps ? "requested" : "false") << "\n";
   os << "  isl-smoke: " << getISLSmokeString() << "\n";
 
+  os << "  scop_unions:\n";
+  os << "    domain: " << scop.unionDomainText << "\n";
+  os << "    read: " << scop.readUnionMapText << "\n";
+  os << "    write: " << scop.writeUnionMapText << "\n";
+  os << "    schedule: " << scop.scheduleUnionMapText << "\n";
+  os << "    isl_domain: " << scop.islUnionDomainText << "\n";
+  os << "    isl_read: " << scop.islReadUnionMapText << "\n";
+  os << "    isl_write: " << scop.islWriteUnionMapText << "\n";
+  os << "    isl_schedule: " << scop.islScheduleUnionMapText << "\n";
+
   if (!scop.memrefs.empty()) {
     os << "  memref-table:\n";
     for (auto pair : llvm::enumerate(scop.memrefs)) {
-      os << "    memref#" << pair.index() << ": ";
+      os << "    memref#" << pair.index() << " (M" << pair.index() << "): ";
       printMemRef(pair.value(), os);
       os << "\n";
     }
@@ -73,6 +91,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
     for (const auto &stmt : scop.statements) {
       os << "    stmt#" << stmt.stmtId << " " << stmt.name
          << " kind=" << stringifyStatementKind(stmt.kind) << "\n";
+      os << "      tuple: " << stmt.domainTupleName << "\n";
       os << "      anchor: ";
       printOp(stmt.anchor, os);
       os << "\n";
@@ -81,7 +100,12 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
       os << "\n";
       os << "      lexical_order: " << stmt.lexicalOrder << "\n";
       os << "      domain: " << stmt.domainText << "\n";
+      os << "      isl_domain: " << stmt.islDomainText << "\n";
       os << "      schedule: " << stmt.scheduleText << "\n";
+      os << "      isl_schedule: " << stmt.islScheduleText << "\n";
+      os << "      internal_ops: ";
+      printInternalOps(stmt, os);
+      os << "\n";
       os << "      accesses:";
       for (AccessId accessId : stmt.accessIds)
         os << " access#" << accessId;
@@ -93,7 +117,8 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
     os << "  accesses:\n";
     for (const auto &access : scop.accesses) {
       os << "    access#" << access.accessId << " stmt#" << access.stmtId
-         << " memref#" << access.memrefId
+         << " memref#" << access.memrefId << " (" << access.accessTupleName
+         << ")"
          << " kind=" << stringifyAccessKind(access.kind)
          << " guard=" << stringifyGuardKind(access.guardKind) << "\n";
       os << "      op: ";
@@ -103,7 +128,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
       os << "      domain: " << access.domainText << "\n";
       os << "      effective-domain: " << access.effectiveDomainText << "\n";
       os << "      relation: " << access.relationText << "\n";
-      os << "      isl-relation: " << access.islRelationText << "\n";
+      os << "      isl_relation: " << access.islRelationText << "\n";
     }
   }
 }
@@ -119,7 +144,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   os << "  \"stage\": ";
   printJsonString(scop.stageName, os);
   os << ",\n";
-  os << "  \"polyhedral_mode\": ";
+  os << "  \"grouping_mode\": ";
   printJsonString(scop.groupingMode, os);
   os << ",\n";
   os << "  \"affine_for\": " << scop.affineForCount << ",\n";
@@ -137,17 +162,42 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   os << "  \"isl_smoke\": ";
   printJsonString(getISLSmokeString(), os);
   os << ",\n";
+  os << "  \"scop_unions\": {\n";
+  os << "    \"domain\": ";
+  printJsonString(scop.unionDomainText, os);
+  os << ",\n    \"read\": ";
+  printJsonString(scop.readUnionMapText, os);
+  os << ",\n    \"write\": ";
+  printJsonString(scop.writeUnionMapText, os);
+  os << ",\n    \"schedule\": ";
+  printJsonString(scop.scheduleUnionMapText, os);
+  os << ",\n    \"isl_domain\": ";
+  printJsonString(scop.islUnionDomainText, os);
+  os << ",\n    \"isl_read\": ";
+  printJsonString(scop.islReadUnionMapText, os);
+  os << ",\n    \"isl_write\": ";
+  printJsonString(scop.islWriteUnionMapText, os);
+  os << ",\n    \"isl_schedule\": ";
+  printJsonString(scop.islScheduleUnionMapText, os);
+  os << "\n  },\n";
   os << "  \"statements\": [\n";
   for (auto pair : llvm::enumerate(scop.statements)) {
     const auto &stmt = pair.value();
     os << "    {\"stmt_id\": " << stmt.stmtId << ", \"name\": ";
     printJsonString(stmt.name, os);
+    os << ", \"tuple\": ";
+    printJsonString(stmt.domainTupleName, os);
     os << ", \"kind\": ";
     printJsonString(stringifyStatementKind(stmt.kind), os);
     os << ", \"lexical_order\": " << stmt.lexicalOrder << ", \"domain\": ";
     printJsonString(stmt.domainText, os);
+    os << ", \"isl_domain\": ";
+    printJsonString(stmt.islDomainText, os);
     os << ", \"schedule\": ";
     printJsonString(stmt.scheduleText, os);
+    os << ", \"isl_schedule\": ";
+    printJsonString(stmt.islScheduleText, os);
+    os << ", \"internal_op_count\": " << stmt.internalOps.size();
     os << ", \"accesses\": [";
     for (auto accessIt = stmt.accessIds.begin();
          accessIt != stmt.accessIds.end(); ++accessIt) {
@@ -166,7 +216,9 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     const auto &access = pair.value();
     os << "    {\"access_id\": " << access.accessId
        << ", \"stmt_id\": " << access.stmtId
-       << ", \"memref_id\": " << access.memrefId << ", \"kind\": ";
+       << ", \"memref_id\": " << access.memrefId << ", \"memref_tuple\": ";
+    printJsonString(access.accessTupleName, os);
+    os << ", \"kind\": ";
     printJsonString(stringifyAccessKind(access.kind), os);
     os << ", \"guard\": ";
     printJsonString(stringifyGuardKind(access.guardKind), os);

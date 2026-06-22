@@ -6,12 +6,14 @@ add_mlir_library(MLIR_StreamHLS_Polyhedral
   PolyhedralIds.cpp
   PolyhedralScop.cpp
   PolyhedralScopBuilder.cpp
+  PolyhedralSliceUtils.cpp
   PolyhedralStmt.cpp
 
   LINK_LIBS PUBLIC
   MLIRAffineDialect
   MLIRFuncDialect
   MLIRIR
+  MLIRSideEffectInterfaces
   MLIRSupport
   MLIR_StreamHLS_Support
 )

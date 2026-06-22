@@ -2,71 +2,37 @@
 
 Source: workspace `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md`
 
-## Branch / Scope
+## Branch
 
 ```text
-Branch: polyhedral-isl-mvp
-Repository: Stream-HLS
-Purpose: dump-only polyhedral/ISL analysis sidepath
-Default pipeline impact: none
-HLS C impact: none
+polyhedral-isl-mvp
 ```
 
-## Added This Round
-
-Code:
+## Added/Updated This Round
 
 ```text
-include/streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h
-lib/Analysis/Polyhedral/PolyhedralAnalysisUtils.cpp
-docs/polyhedral_sidepath/*
+include/streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h
+lib/Analysis/Polyhedral/PolyhedralSliceUtils.cpp
+lib/Analysis/Polyhedral/IslConversion.cpp   (Presburger -> ISL)
+PolyhedralStmt/Access/Scop fields for ISL + unions
+PolyhedralDump scop_unions section
+.gitignore: build-polyhedral/
+docs/polyhedral_sidepath/isl_backed_scop_plan.md
 ```
 
-Extended:
+## Polymer Reference
+
+Constraint-row -> ISL conversion pattern adapted from:
 
 ```text
-PolyhedralStmt.h / PolyhedralAccess.h / PolyhedralScop.h
-PolyhedralScopBuilder.cpp
-PolyhedralDump.cpp
-IslConversion.h / IslConversion.cpp
-Polyhedral/CMakeLists.txt
+extern/Polygeist/tools/polymer/lib/Support/IslScop.cc
 ```
 
-## Direct Dependencies Now Used
-
-```text
-streamhls/Support/AffineMemAccess.h
-  getOpIndexSet
-  MemRefAccess::getAccessRelation
-mlir/Dialect/Affine/Analysis/AffineStructures.h
-MLIR_StreamHLS_Support
-optional PollyISL (CMake option on)
-```
-
-## Explicit Non-Dependencies
-
-```text
-Polymer ExtractScopStmt / Reg2Mem on main IR
-Pluto / OpenScop / CLooG
-Polly ScopBuilder / DependenceInfo / ScheduleOptimizer
-default pipeline insertion
-HLS C emit changes
-```
+Not used: `ExtractScopStmt`, `ScopStmt`, OpenScop, Pluto.
 
 ## Verification
 
-```bash
-cmake --build Stream-HLS/build --target streamhls-opt
-streamhls-opt ... -streamhls-dump-polyhedral-info
-```
-
-Confirmed:
-
-- grouped write-rooted statements;
-- access-centric fallback only when needed;
-- real Presburger domain/relation text;
-- guarded accesses on affine.if / gemm;
-- option-on ISL smoke;
-- no default pipeline change.
-
-Update rule: any sidepath dependency change must update both this repo summary and workspace manifest `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md`.
+- OFF/ON build
+- simple affine ISL dump
+- gemm/gesummv no crash
+- default pipeline unchanged

@@ -26,6 +26,15 @@ struct PolyhedralScop {
   llvm::SmallVector<Value, 8> memrefs;
   llvm::SmallVector<PolyhedralStmt, 8> statements;
   llvm::SmallVector<PolyhedralAccess, 16> accesses;
+
+  std::string unionDomainText;
+  std::string readUnionMapText;
+  std::string writeUnionMapText;
+  std::string scheduleUnionMapText;
+  std::string islUnionDomainText;
+  std::string islReadUnionMapText;
+  std::string islWriteUnionMapText;
+  std::string islScheduleUnionMapText;
 };
 
 } // namespace polyhedral

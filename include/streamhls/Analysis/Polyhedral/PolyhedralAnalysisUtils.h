@@ -30,8 +30,17 @@ void collectEnclosingLoopBand(Operation *op, func::FuncOp func,
 std::string buildScheduleText(const SmallVectorImpl<affine::AffineForOp> &band,
                               unsigned lexicalOrder);
 
+llvm::SmallVector<std::string, 6>
+buildScheduleDimNames(const SmallVectorImpl<affine::AffineForOp> &band);
+
 std::string buildEffectiveDomainText(const std::string &domainText,
-                                       GuardKind guardKind);
+                                     GuardKind guardKind);
+
+std::optional<mlir::affine::FlatAffineValueConstraints>
+buildDomainConstraintsForOp(Operation *op);
+
+std::optional<mlir::affine::FlatAffineRelation>
+buildRelationForAccess(Operation *op);
 
 } // namespace polyhedral
 } // namespace streamhls
