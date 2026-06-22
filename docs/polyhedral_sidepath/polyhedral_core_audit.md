@@ -1,0 +1,45 @@
+# Polyhedral Core Audit and Gap Analysis
+
+**Round 13** — read-only capability audit of the polyhedral sidepath on branch `polyhedral-isl-mvp`.
+
+Full report (workspace):
+
+```text
+<workspace-root>/analysis_docs/39_polyhedral_core_audit_and_gap_analysis.md
+```
+
+## Summary
+
+| Area | Verdict |
+| --- | --- |
+| Kernel-specific production logic | **None found** |
+| ISL usage | RAW/WAR flow + constraint conversion are ISL-backed; PDFG distance/FIFO/partition use **text_fallback** on serialized relations |
+| WAW dependence | **Stub** — structural multi-writer hazards only |
+| High-confidence labels | FIFO `yes`, streamable, partition `high` require scrutiny; Round 13 adds `distanceSource=text_fallback` and downgrades some claims |
+| Recommended next round | **ISL-backed dependence distance extraction** |
+
+## Round 13 conservative fixes
+
+- `localsSupported=false`, `guardedAccessSupported=false` in `PolyhedralScop.h`
+- `distance.source` on PDFG edges (`text_fallback`)
+- Partition `high` blocked when distance is text-derived
+- HLS prep `json_sidecar` hint: `partial` / `medium`
+- `computeFlowSmoke` empty vs succeeded fix
+
+## Diagnostic vs legality
+
+These outputs are **heuristic diagnostics**, not transformation legality evidence, unless backed by ISL schedule distance and complete WAW/guard analysis:
+
+- `fifo.candidate = yes`
+- `streamability = streamable`
+- `partition.confidence = high`
+- `hls_prep.overall_readiness = ready`
+
+## Validation
+
+```bash
+./scripts/run_polyhedral_sidepath_baseline.sh synthetic
+./scripts/run_polyhedral_sidepath_baseline.sh selected
+```
+
+Default pipeline and HLS C emit: unchanged.

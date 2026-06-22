@@ -473,7 +473,7 @@ std::string polyhedral::computeFlowSmoke(llvm::StringRef readUnionText,
   isl_union_flow_free(flow);
   isl_union_map_free(readMap);
   isl_union_map_free(writeMap);
-  return hasFlow ? "succeeded" : "succeeded";
+  return hasFlow ? "succeeded" : "empty";
 #else
   return "unavailable";
 #endif

@@ -80,3 +80,6 @@ Default pipeline and HLS C emit unchanged.
 
 Round 11: PDFG facts feed `hls_preparation` hints and the Stream-HLS/codo
 comparison document. See `pdfg_comparison_and_hls_prep.md`.
+
+Round 13 audit: streamability/FIFO are diagnostic heuristics over text-parsed
+distance; see `polyhedral_core_audit.md`.

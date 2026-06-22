@@ -149,3 +149,20 @@ analysis_docs/38_json_sidecar_and_polybench_baseline.md
 
 JSON sidecar schema v1 and PolyBench baseline sweep. Default pipeline and HLS C
 unchanged.
+
+## Added/Updated Round 13
+
+```text
+analysis_docs/39_polyhedral_core_audit_and_gap_analysis.md
+docs/polyhedral_sidepath/polyhedral_core_audit.md
+PolyhedralScop.h: localsSupported/guardedAccessSupported defaults
+PolyhedralDataflowGraph.h/cpp: distanceSource=text_fallback
+PolyhedralPartition.cpp: partition high gated on ISL distance
+PolyhedralHlsPrep.cpp: json_sidecar hint partial/medium
+IslConversion.cpp: computeFlowSmoke empty vs succeeded
+PolyhedralDump.cpp: distance.source in edge JSON
+Cross-updates to sidepath topic docs (audit disclaimers)
+```
+
+Polyhedral core audit and capability gap analysis. Default pipeline and HLS C
+unchanged.

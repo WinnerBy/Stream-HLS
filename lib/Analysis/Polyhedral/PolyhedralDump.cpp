@@ -305,6 +305,7 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
     os << "          kind: " << stringifyDistanceKind(edge.distanceKind) << "\n";
     os << "          summary: " << edge.distanceSummary << "\n";
     os << "          schedule_delta: " << edge.scheduleDeltaSummary << "\n";
+    os << "          source: " << edge.distanceSource << "\n";
     os << "        streamability:\n";
     os << "          classification: "
        << stringifyStreamability(edge.streamability) << "\n";
@@ -467,6 +468,8 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
     printJsonString(edge.distanceSummary, os);
     os << ", \"schedule_delta\": ";
     printJsonString(edge.scheduleDeltaSummary, os);
+    os << ", \"source\": ";
+    printJsonString(edge.distanceSource, os);
     os << "}, \"streamability\": {\"classification\": ";
     printJsonString(stringifyStreamability(edge.streamability), os);
     os << ", \"reason\": ";

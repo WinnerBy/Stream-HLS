@@ -191,8 +191,10 @@ mlir::streamhls::polyhedral::buildPolyhedralHlsPrepPlan(
     ++experimentalHints;
   }
 
-  addHint(plan, "json_sidecar", "export_pdfg_and_dse_features", "ready",
-          "high", "stable sidepath JSON facts are available for DSE");
+  addHint(plan, "json_sidecar", "export_pdfg_and_dse_features", "partial",
+          "medium",
+          "stable sidepath JSON export is available; optimization readiness "
+          "depends on dependence/distance evidence quality");
   addHint(plan, "annotation_only", "future_mlir_attributes", "partial",
           "medium",
           "partition/fifo/reduction facts can be lowered to MLIR attributes in "

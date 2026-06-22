@@ -183,8 +183,12 @@ mlir::streamhls::polyhedral::detectPolyhedralPartitionOpportunities(
            edge.fifoCandidate == PolyhedralFifoCandidate::Maybe)) {
         PolyhedralPartitionConfidence conf = PolyhedralPartitionConfidence::Low;
         if (edge.fifoCandidate == PolyhedralFifoCandidate::Yes && !edge.hasGuard &&
-            !edge.requiresBroadcast)
+            !edge.requiresBroadcast &&
+            edge.distanceSource != "text_fallback")
           conf = PolyhedralPartitionConfidence::High;
+        else if (edge.fifoCandidate == PolyhedralFifoCandidate::Yes &&
+                 !edge.hasGuard && !edge.requiresBroadcast)
+          conf = PolyhedralPartitionConfidence::Medium;
         else if (edge.attributionStatus ==
                  PolyhedralEdgeAttributionStatus::Exact)
           conf = PolyhedralPartitionConfidence::Medium;

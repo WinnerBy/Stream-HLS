@@ -82,3 +82,4 @@ Round 9: reduction/accumulator classification, update-op recognition, PDFG/FIFO 
 Round 10: partition opportunity diagnostics and DSE feature export (`dump-partition-opportunities`).
 Round 11: PDFG vs Stream-HLS/codo comparison and optional HLS prep plan (`dump-hls-prep-plan`).
 Round 12: JSON sidecar schema v1 (`schema_version=1`), `sidecar-output`, baseline sweep script.
+Round 13: polyhedral core audit; see `polyhedral_core_audit.md` and workspace `39_polyhedral_core_audit_and_gap_analysis.md`.

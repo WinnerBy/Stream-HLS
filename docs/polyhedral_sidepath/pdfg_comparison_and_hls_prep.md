@@ -68,3 +68,6 @@ Default pipeline and HLS C emit unchanged.
 
 Round 12: stable JSON sidecar schema v1 and benchmark baseline sweep. See
 `json_sidecar_and_baseline.md`.
+
+Round 13 audit: `overall_readiness=ready` is planning-only; `json_sidecar` hint
+is `partial`. See `polyhedral_core_audit.md`.

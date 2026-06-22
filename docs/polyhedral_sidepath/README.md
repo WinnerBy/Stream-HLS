@@ -30,6 +30,7 @@ Files:
 | `partition_opportunities_and_dse_export.md` | partition opportunities + DSE export (Round 10) |
 | `pdfg_comparison_and_hls_prep.md` | PDFG vs Stream-HLS/codo comparison + HLS prep (Round 11) |
 | `json_sidecar_and_baseline.md` | JSON sidecar schema v1 + baseline sweep (Round 12) |
+| `polyhedral_core_audit.md` | core audit + ISL/gap analysis (Round 13) |
 | `regression_baseline.md` | sidepath regression summary expectations |
 | `validation_pipeline.md` | input-linalg → affine prep + dump commands |
 | `sidepath_manifest.md` | `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md` |

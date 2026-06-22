@@ -66,3 +66,6 @@ Round 11: attributed FIFO edges become optional `fifo` HLS prep hints under
 
 Round 12: FIFO counts are exported in stable JSON `fifo_summary` blocks. See
 `json_sidecar_and_baseline.md`.
+
+Round 13 audit: distance uses `source=text_fallback`; fifo `yes` depth `"1"` is
+heuristic. See `polyhedral_core_audit.md`.

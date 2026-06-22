@@ -100,6 +100,8 @@ struct PolyhedralDataflowEdge {
   PolyhedralDistanceKind distanceKind = PolyhedralDistanceKind::Unknown;
   std::string distanceSummary;
   std::string scheduleDeltaSummary;
+  /// How distance was derived: "isl" (future), "text_fallback", or "unknown".
+  std::string distanceSource = "unknown";
 
   PolyhedralFifoCandidate fifoCandidate = PolyhedralFifoCandidate::Unknown;
   std::string fifoReason;

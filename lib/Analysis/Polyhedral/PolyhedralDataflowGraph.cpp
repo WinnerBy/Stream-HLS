@@ -675,7 +675,8 @@ static void classifyFifoOpportunity(PolyhedralDataflowEdge &edge,
       edge.attributionStatus == PolyhedralEdgeAttributionStatus::Exact &&
       edge.streamability == PolyhedralStreamability::Streamable) {
     setFifo(PolyhedralFifoCandidate::Yes, "1",
-            "complete RAW with exact memref and same-iteration distance");
+            "complete RAW with exact memref and same-iteration distance "
+            "(distance source=text_fallback; depth=1 heuristic)");
     return;
   }
 
@@ -711,6 +712,8 @@ static void finalizeEdge(PolyhedralDataflowEdge &edge,
   edge.distanceKind = distance.kind;
   edge.distanceSummary = distance.summary;
   edge.scheduleDeltaSummary = distance.scheduleDelta;
+  edge.distanceSource =
+      relationNonEmpty(edge.relationText) ? "text_fallback" : "unknown";
 
   if (edgeHasWawHazard(edge, hazards))
     edge.hasUnsupported = true;

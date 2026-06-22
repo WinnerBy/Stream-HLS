@@ -48,3 +48,6 @@ export via `dump-partition-opportunities`. See
 
 Round 11: reduction and partial-sum candidates feed optional HLS prep hints under
 `dump-hls-prep-plan`. See `pdfg_comparison_and_hls_prep.md`.
+
+Round 13 audit: reduction never reaches `complete`; classification is not transform
+legality. See `polyhedral_core_audit.md`.

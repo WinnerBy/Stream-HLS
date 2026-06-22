@@ -47,3 +47,6 @@ blocks for baseline regression. See `json_sidecar_and_baseline.md`.
 Round 11: partition opportunities now feed optional `hls_preparation` hints
 (`node_partition`, `reduction`, `broadcast`, `memory_backed`, `avoid_partition`)
 under `dump-hls-prep-plan`. See `pdfg_comparison_and_hls_prep.md`.
+
+Round 13 audit: partition `high` downgraded when `distanceSource=text_fallback`.
+See `polyhedral_core_audit.md`.

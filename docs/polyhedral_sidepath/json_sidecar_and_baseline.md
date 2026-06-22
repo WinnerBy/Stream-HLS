@@ -55,3 +55,6 @@ summary.md
 ```
 
 Default pipeline and HLS C emit unchanged.
+
+Round 13: PDFG edges may include `distance.source=text_fallback` (schema v1
+compatible). See `polyhedral_core_audit.md`.

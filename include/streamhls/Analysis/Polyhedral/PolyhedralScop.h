@@ -57,9 +57,9 @@ struct PolyhedralScop {
   std::string islScheduleUnionMapText;
 
   bool symbolsSupported = true;
-  bool localsSupported = true;
+  bool localsSupported = false;
   bool relationInequalitiesSupported = true;
-  bool guardedAccessSupported = true;
+  bool guardedAccessSupported = false;
   std::string unionKind = "isl_union";
   std::string ctxMode = "scop-local";
   std::string flowSmokeStatus = "skipped";

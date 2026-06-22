@@ -43,3 +43,6 @@ Round 8: PDFG edge attribution pairs producer/consumer access instances per memr
 Round 9: backward slice and access instances feed reduction/accumulator classification.
 Round 11: access-instance attribution feeds optional HLS prep hints and JSON sidecar strategy.
 Round 12: access counts appear in stable JSON `polyhedral_scop_summary`.
+
+Round 13 audit: locals/guards still block ISL conversion for some instances; see
+`polyhedral_core_audit.md`.
