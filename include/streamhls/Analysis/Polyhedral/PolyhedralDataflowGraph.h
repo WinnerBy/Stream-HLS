@@ -65,7 +65,9 @@ struct PolyhedralDataflowNode {
   bool hasSymbolicBounds = false;
   bool hasIncompleteCoverage = false;
   bool isReductionCandidate = false;
+  std::string reductionKind;
   std::string reductionReason;
+  llvm::SmallVector<unsigned, 4> reductionIds;
   std::string domainSummary;
   std::string scheduleSummary;
   std::string opSummary;
@@ -127,6 +129,12 @@ struct PolyhedralDataflowFeatures {
   unsigned outputMemrefCount = 0;
   unsigned tempMemrefCount = 0;
   unsigned reductionCandidateCount = 0;
+  unsigned readModifyWriteCount = 0;
+  unsigned loopCarriedAccumulatorCount = 0;
+  unsigned initUpdateFinalCandidateCount = 0;
+  unsigned partialSumStreamCandidateCount = 0;
+  unsigned privateScalarCandidateCount = 0;
+  unsigned unknownReductionCount = 0;
   unsigned guardedNodeCount = 0;
   unsigned symbolicNodeCount = 0;
   unsigned maxLoopDepth = 0;

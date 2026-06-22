@@ -3,6 +3,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 
 using namespace mlir;
 using namespace streamhls;
@@ -264,8 +265,13 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
        << (node.hasIncompleteCoverage ? "true" : "false") << "\n";
     os << "        reduction_candidate: "
        << (node.isReductionCandidate ? "true" : "false") << "\n";
+    if (!node.reductionKind.empty())
+      os << "        reduction_kind: " << node.reductionKind << "\n";
     if (!node.reductionReason.empty())
       os << "        reduction_reason: " << node.reductionReason << "\n";
+    os << "        reduction_ids:";
+    printUnsignedList(node.reductionIds, os);
+    os << "\n";
     os << "        domain: " << node.domainSummary << "\n";
     os << "        schedule: " << node.scheduleSummary << "\n";
     os << "        op_summary: " << node.opSummary << "\n";
@@ -334,6 +340,18 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
   os << "      temp_memref_count: " << features.tempMemrefCount << "\n";
   os << "      reduction_candidate_count: "
      << features.reductionCandidateCount << "\n";
+  os << "      read_modify_write_count: " << features.readModifyWriteCount
+     << "\n";
+  os << "      loop_carried_accumulator_count: "
+     << features.loopCarriedAccumulatorCount << "\n";
+  os << "      init_update_final_candidate_count: "
+     << features.initUpdateFinalCandidateCount << "\n";
+  os << "      partial_sum_stream_candidate_count: "
+     << features.partialSumStreamCandidateCount << "\n";
+  os << "      private_scalar_candidate_count: "
+     << features.privateScalarCandidateCount << "\n";
+  os << "      unknown_reduction_count: "
+     << features.unknownReductionCount << "\n";
   os << "      guarded_node_count: " << features.guardedNodeCount << "\n";
   os << "      symbolic_node_count: " << features.symbolicNodeCount << "\n";
   os << "      max_loop_depth: " << features.maxLoopDepth << "\n";
@@ -402,8 +420,13 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
        << (node.hasIncompleteCoverage ? "true" : "false")
        << ", \"reduction_candidate\": "
        << (node.isReductionCandidate ? "true" : "false")
-       << ", \"reduction_reason\": ";
+       << ", \"reduction_kind\": ";
+    printJsonString(node.reductionKind, os);
+    os << ", \"reduction_reason\": ";
     printJsonString(node.reductionReason, os);
+    os << ", \"reduction_ids\": [";
+    printUnsignedListJson(node.reductionIds, os);
+    os << "]";
     os << ", \"domain\": ";
     printJsonString(node.domainSummary, os);
     os << ", \"schedule\": ";
@@ -484,6 +507,18 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
      << ",\n      \"temp_memref_count\": " << features.tempMemrefCount
      << ",\n      \"reduction_candidate_count\": "
      << features.reductionCandidateCount
+     << ",\n      \"read_modify_write_count\": "
+     << features.readModifyWriteCount
+     << ",\n      \"loop_carried_accumulator_count\": "
+     << features.loopCarriedAccumulatorCount
+     << ",\n      \"init_update_final_candidate_count\": "
+     << features.initUpdateFinalCandidateCount
+     << ",\n      \"partial_sum_stream_candidate_count\": "
+     << features.partialSumStreamCandidateCount
+     << ",\n      \"private_scalar_candidate_count\": "
+     << features.privateScalarCandidateCount
+     << ",\n      \"unknown_reduction_count\": "
+     << features.unknownReductionCount
      << ",\n      \"guarded_node_count\": " << features.guardedNodeCount
      << ",\n      \"symbolic_node_count\": " << features.symbolicNodeCount
      << ",\n      \"max_loop_depth\": " << features.maxLoopDepth
@@ -523,6 +558,100 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
     printJsonString(*it, os);
   }
   os << "]\n  },\n";
+}
+
+static void printReductionsHuman(llvm::ArrayRef<PolyhedralReductionCandidate> reductions,
+                                   bool dumpDataflowGraph,
+                                   llvm::raw_ostream &os) {
+  os << "  reductions:\n";
+  os << "    enabled: " << (dumpDataflowGraph ? "true" : "false") << "\n";
+  if (!dumpDataflowGraph)
+    return;
+
+  for (const PolyhedralReductionCandidate &reduction : reductions) {
+    os << "    - reduction_id: " << reduction.reductionId << "\n";
+    os << "      node_id: " << reduction.nodeId << "\n";
+    os << "      stmt_ids:";
+    printUnsignedList(reduction.stmtIds, os);
+    os << "\n      memref: "
+       << (reduction.memrefId >= 0 ? "M" + std::to_string(reduction.memrefId)
+                                   : "unknown")
+       << "\n";
+    os << "      kind: " << stringifyReductionKind(reduction.kind) << "\n";
+    os << "      completeness: "
+       << stringifyReductionCompleteness(reduction.completeness) << "\n";
+    os << "      op_kind: " << stringifyAccumulatorOpKind(reduction.opKind)
+       << "\n";
+    os << "      read_access_instances:";
+    printUnsignedList(reduction.readAccessInstanceIds, os);
+    os << "\n      write_access_instances:";
+    printUnsignedList(reduction.writeAccessInstanceIds, os);
+    os << "\n      dependence_summary: " << reduction.dependenceSummary << "\n";
+    os << "      distance_summary: " << reduction.distanceSummary << "\n";
+    os << "      update_op_summary: " << reduction.updateOpSummary << "\n";
+    os << "      init_summary: " << reduction.initSummary << "\n";
+    os << "      final_write_summary: " << reduction.finalWriteSummary << "\n";
+    os << "      guarded_final_write: "
+       << (reduction.hasGuardedFinalWrite ? "true" : "false") << "\n";
+    os << "      waw_hazard: " << (reduction.hasWawHazard ? "true" : "false")
+       << "\n";
+    os << "      war_hazard: " << (reduction.hasWarHazard ? "true" : "false")
+       << "\n";
+    os << "      unsupported: "
+       << (reduction.hasUnsupported ? "true" : "false") << "\n";
+    os << "      reason: " << reduction.reason << "\n";
+  }
+}
+
+static void printReductionsJson(llvm::ArrayRef<PolyhedralReductionCandidate> reductions,
+                                  bool dumpDataflowGraph,
+                                  llvm::raw_ostream &os) {
+  os << "  \"reductions\": {\n";
+  os << "    \"enabled\": " << (dumpDataflowGraph ? "true" : "false");
+  if (!dumpDataflowGraph) {
+    os << "\n  },\n";
+    return;
+  }
+
+  os << ",\n    \"candidates\": [\n";
+  for (auto pair : llvm::enumerate(reductions)) {
+    const PolyhedralReductionCandidate &reduction = pair.value();
+    os << "      {\"reduction_id\": " << reduction.reductionId
+       << ", \"node_id\": " << reduction.nodeId << ", \"stmt_ids\": [";
+    printUnsignedListJson(reduction.stmtIds, os);
+    os << "], \"memref\": " << reduction.memrefId << ", \"kind\": ";
+    printJsonString(stringifyReductionKind(reduction.kind), os);
+    os << ", \"completeness\": ";
+    printJsonString(stringifyReductionCompleteness(reduction.completeness), os);
+    os << ", \"op_kind\": ";
+    printJsonString(stringifyAccumulatorOpKind(reduction.opKind), os);
+    os << ", \"read_access_instances\": [";
+    printUnsignedListJson(reduction.readAccessInstanceIds, os);
+    os << "], \"write_access_instances\": [";
+    printUnsignedListJson(reduction.writeAccessInstanceIds, os);
+    os << "], \"dependence_summary\": ";
+    printJsonString(reduction.dependenceSummary, os);
+    os << ", \"distance_summary\": ";
+    printJsonString(reduction.distanceSummary, os);
+    os << ", \"update_op_summary\": ";
+    printJsonString(reduction.updateOpSummary, os);
+    os << ", \"init_summary\": ";
+    printJsonString(reduction.initSummary, os);
+    os << ", \"final_write_summary\": ";
+    printJsonString(reduction.finalWriteSummary, os);
+    os << ", \"guarded_final_write\": "
+       << (reduction.hasGuardedFinalWrite ? "true" : "false")
+       << ", \"waw_hazard\": " << (reduction.hasWawHazard ? "true" : "false")
+       << ", \"war_hazard\": " << (reduction.hasWarHazard ? "true" : "false")
+       << ", \"unsupported\": " << (reduction.hasUnsupported ? "true" : "false")
+       << ", \"reason\": ";
+    printJsonString(reduction.reason, os);
+    os << "}";
+    if (pair.index() + 1 != reductions.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "    ]\n  },\n";
 }
 
 } // namespace
@@ -609,6 +738,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   printCoverageHuman(scop.coverage, os);
   printDependencesHuman(scop.dependences, computeDeps, os);
   printDataflowGraphHuman(scop.dataflowGraph, dumpDataflowGraph, os);
+  printReductionsHuman(scop.reductions, dumpDataflowGraph, os);
 
   if (!scop.memrefs.empty()) {
     os << "  memref-table:\n";
@@ -786,6 +916,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   printCoverageJson(scop.coverage, os);
   printDependencesJson(scop.dependences, computeDeps, os);
   printDataflowGraphJson(scop.dataflowGraph, dumpDataflowGraph, os);
+  printReductionsJson(scop.reductions, dumpDataflowGraph, os);
   os << "  \"original_accesses\": [\n";
   for (auto pair : llvm::enumerate(scop.originalAccesses)) {
     const auto &original = pair.value();

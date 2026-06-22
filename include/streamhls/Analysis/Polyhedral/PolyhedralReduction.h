@@ -1,0 +1,85 @@
+#ifndef STREAMHLS_ANALYSIS_POLYHEDRAL_REDUCTION_H
+#define STREAMHLS_ANALYSIS_POLYHEDRAL_REDUCTION_H
+
+#include "llvm/ADT/SmallVector.h"
+
+#include <string>
+
+namespace mlir {
+namespace streamhls {
+namespace polyhedral {
+
+struct PolyhedralDataflowGraph;
+struct PolyhedralScop;
+
+enum class PolyhedralReductionKind {
+  NotReduction,
+  SameMemrefReadWrite,
+  ReadModifyWrite,
+  LoopCarriedAccumulator,
+  InitUpdateFinalCandidate,
+  PrivateScalarCandidate,
+  PartialSumStreamCandidate,
+  UnknownReduction,
+};
+
+enum class PolyhedralReductionCompleteness {
+  Complete,
+  Partial,
+  Experimental,
+  Unavailable,
+};
+
+enum class PolyhedralAccumulatorOpKind {
+  Add,
+  Mul,
+  MulAdd,
+  Sub,
+  Min,
+  Max,
+  Unknown,
+};
+
+const char *stringifyReductionKind(PolyhedralReductionKind kind);
+const char *stringifyReductionCompleteness(PolyhedralReductionCompleteness completeness);
+const char *stringifyAccumulatorOpKind(PolyhedralAccumulatorOpKind opKind);
+
+struct PolyhedralReductionCandidate {
+  unsigned reductionId = 0;
+  unsigned nodeId = 0;
+  llvm::SmallVector<unsigned, 2> stmtIds;
+  int memrefId = -1;
+
+  llvm::SmallVector<unsigned, 8> readAccessInstanceIds;
+  llvm::SmallVector<unsigned, 8> writeAccessInstanceIds;
+
+  PolyhedralReductionKind kind = PolyhedralReductionKind::NotReduction;
+  PolyhedralReductionCompleteness completeness =
+      PolyhedralReductionCompleteness::Unavailable;
+  PolyhedralAccumulatorOpKind opKind = PolyhedralAccumulatorOpKind::Unknown;
+
+  std::string dependenceSummary;
+  std::string distanceSummary;
+  std::string updateOpSummary;
+  std::string initSummary;
+  std::string finalWriteSummary;
+  std::string reason;
+
+  bool hasGuardedFinalWrite = false;
+  bool hasWawHazard = false;
+  bool hasWarHazard = false;
+  bool hasUnsupported = false;
+};
+
+llvm::SmallVector<PolyhedralReductionCandidate, 8>
+detectPolyhedralReductions(const PolyhedralScop &scop,
+                           const PolyhedralDataflowGraph &pdfg);
+
+void applyReductionDiagnostics(PolyhedralScop &scop,
+                               PolyhedralDataflowGraph &pdfg);
+
+} // namespace polyhedral
+} // namespace streamhls
+} // namespace mlir
+
+#endif // STREAMHLS_ANALYSIS_POLYHEDRAL_REDUCTION_H

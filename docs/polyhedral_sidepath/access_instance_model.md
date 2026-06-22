@@ -40,3 +40,4 @@ Human/json `coverage:` section reports instance conversion metrics.
 Round 6: coverage-aware dependence diagnostics (`compute-deps`). Default pipeline / HLS C unchanged.
 Round 7: PDFG diagnostics consume the same access instances (`dump-dataflow-graph`).
 Round 8: PDFG edge attribution pairs producer/consumer access instances per memref.
+Round 9: backward slice and access instances feed reduction/accumulator classification.

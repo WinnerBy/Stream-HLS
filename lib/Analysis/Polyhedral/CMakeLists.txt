@@ -7,6 +7,7 @@ add_mlir_library(MLIR_StreamHLS_Polyhedral
   PolyhedralDependence.cpp
   PolyhedralDump.cpp
   PolyhedralIds.cpp
+  PolyhedralReduction.cpp
   PolyhedralScop.cpp
   PolyhedralScopBuilder.cpp
   PolyhedralSliceUtils.cpp

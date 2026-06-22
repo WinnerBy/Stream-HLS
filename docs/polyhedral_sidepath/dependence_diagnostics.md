@@ -29,6 +29,9 @@ metadata when `dump-dataflow-graph=true`.
 Round 8 uses dependence relation text for distance summary and pairs access
 instances for edge memref attribution (see `pdfg_edge_attribution.md`).
 
+Round 9 uses RAW self-edges and distance for loop-carried accumulator detection
+(see `reduction_accumulator_classification.md`).
+
 ## Implementation
 
 | File | Role |

@@ -44,6 +44,22 @@ docs/polyhedral_sidepath/pdfg_edge_attribution.md
 analysis_docs/34_pdfg_edge_attribution_and_fifo_estimates.md
 ```
 
+## Added/Updated Round 9
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralReduction.h
+lib/Analysis/Polyhedral/PolyhedralReduction.cpp
+PolyhedralScop: reductions member
+PolyhedralDump: reductions human/json sections
+test/polyhedral_synthetic/accumulator.mlir
+test/polyhedral_synthetic/muladd_accumulator.mlir
+test/polyhedral_synthetic/init_update_final.mlir
+test/polyhedral_synthetic/non_reduction_same_memref.mlir
+test/polyhedral_synthetic/guarded_accumulator.mlir
+docs/polyhedral_sidepath/reduction_accumulator_classification.md
+analysis_docs/35_polyhedral_reduction_accumulator_classification.md
+```
+
 ## Added/Updated Round 5
 
 ```text

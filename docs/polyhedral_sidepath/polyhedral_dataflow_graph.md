@@ -2,6 +2,7 @@
 
 Source: workspace `analysis_docs/33_polyhedral_dataflow_graph_and_streamability.md`
 Round 8 extensions: `pdfg_edge_attribution.md` / `34_pdfg_edge_attribution_and_fifo_estimates.md`
+Round 9 extensions: `reduction_accumulator_classification.md` / `35_polyhedral_reduction_accumulator_classification.md`
 
 ## Enable
 
@@ -24,11 +25,15 @@ WAW deferred -> hazard warnings
 
 Round 8 adds per-edge attribution, distance summary, and FIFO estimates.
 
+Round 9 adds structured reduction/accumulator classification and PDFG node
+`reduction_ids` / `reduction_kind` fields.
+
 ## Node Fields
 
 ```text
 node_id, stmt_ids, read_memrefs, write_memrefs, loop_depth,
 guarded, symbolic, incomplete_coverage, reduction_candidate,
+reduction_ids, reduction_kind, reduction_reason,
 domain, schedule, op_summary
 ```
 
@@ -54,7 +59,10 @@ exact/ambiguous/unattributed attribution counts,
 fifo_candidate/maybe/non_fifo counts,
 waw_hazard_candidate_count, multi_writer_memref_count,
 memref/input/output/temp counts,
-reduction/guarded/symbolic counts,
+reduction_candidate_count, read_modify_write_count,
+loop_carried_accumulator_count, init_update_final_candidate_count,
+partial_sum_stream_candidate_count, private_scalar_candidate_count,
+unknown_reduction_count,
 max_loop_depth, coverage_complete, fanout_edge_count,
 estimated_fifo_edge_count, unsupported_reasons
 ```
@@ -65,6 +73,7 @@ estimated_fifo_edge_count, unsupported_reasons
 - WAR edges: experimental metadata with instance-based attribution.
 - WAW: deferred; multi-writer memrefs produce hazard warnings and downgrade FIFO/streamability.
 - Streamability: uses attribution + distance + WAW hazards.
-- FIFO: diagnostic `yes/maybe/no/unknown` only; no insertion.
+- FIFO: diagnostic `yes/maybe/no/unknown`; accumulator edges not direct `yes`.
+- Reduction: `reductions:` dump section with kind/op/completeness (Round 9).
 
 Default pipeline and HLS C emit unchanged.

@@ -78,3 +78,4 @@ Round 5: per-statement access instances, coverage report.
 Round 6: coverage-aware dependence diagnostics (`compute-deps`), `PolyhedralDependence.h/cpp`.
 Round 7: PDFG diagnostics (`dump-dataflow-graph`), streamability classification, DSE features.
 Round 8: PDFG edge attribution, distance summary, FIFO opportunity estimates, WAW hazard candidates.
+Round 9: reduction/accumulator classification, update-op recognition, PDFG/FIFO annotation.

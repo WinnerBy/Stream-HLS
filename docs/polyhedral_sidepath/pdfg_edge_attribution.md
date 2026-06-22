@@ -57,3 +57,6 @@ multi_writer_memref_count
 ```
 
 Default pipeline and HLS C emit unchanged.
+
+Round 9: accumulator self-edges use `fifo_candidate=no/maybe` with explicit
+reduction reasons. See `reduction_accumulator_classification.md`.

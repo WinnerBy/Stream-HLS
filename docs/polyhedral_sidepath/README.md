@@ -26,6 +26,7 @@ Files:
 | `dependence_diagnostics.md` | coverage-aware RAW/WAR/WAW (Round 6) |
 | `polyhedral_dataflow_graph.md` | PDFG and streamability diagnostics (Round 7) |
 | `pdfg_edge_attribution.md` | edge attribution, distance, FIFO estimates (Round 8) |
+| `reduction_accumulator_classification.md` | reduction/accumulator diagnostics (Round 9) |
 | `validation_pipeline.md` | input-linalg → affine prep + dump commands |
 | `sidepath_manifest.md` | `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md` |
 
