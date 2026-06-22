@@ -31,7 +31,7 @@ struct PolyhedralStmt {
   Operation *rootOp = nullptr;
   Block *block = nullptr;
   llvm::SmallVector<affine::AffineForOp, 6> loopBand;
-  llvm::SmallVector<AccessId, 8> accessIds;
+  llvm::SmallVector<AccessId, 8> accessInstanceIds;
   llvm::SmallVector<Operation *, 8> internalOps;
   std::string domainText;
   std::string scheduleText;

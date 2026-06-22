@@ -3,6 +3,7 @@
 
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralCoverage.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 #include "llvm/ADT/SmallVector.h"
 
@@ -29,9 +30,11 @@ struct PolyhedralScop {
   unsigned accessCentricStmtCount = 0;
   llvm::SmallVector<Value, 8> memrefs;
   llvm::SmallVector<PolyhedralStmt, 8> statements;
-  llvm::SmallVector<PolyhedralAccess, 16> accesses;
+  llvm::SmallVector<PolyhedralOriginalAccess, 16> originalAccesses;
+  llvm::SmallVector<PolyhedralAccess, 16> accessInstances;
   llvm::SmallVector<std::string, 4> sharedLoadDiagnostics;
   llvm::SmallVector<std::string, 8> scopSymbolNames;
+  PolyhedralCoverage coverage;
 
   std::string unionDomainText;
   std::string readUnionMapText;

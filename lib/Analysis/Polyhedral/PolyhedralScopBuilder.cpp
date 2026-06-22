@@ -26,6 +26,15 @@ static std::string printAffineMap(AffineMap map) {
   return os.str();
 }
 
+static std::string printLocation(Operation *op) {
+  if (!op)
+    return "<unknown>";
+  std::string text;
+  llvm::raw_string_ostream os(text);
+  op->getLoc().print(os);
+  return os.str();
+}
+
 static std::string unavailableText() { return "<unavailable>"; }
 
 static std::string memrefTupleName(MemRefId memrefId) {
@@ -36,15 +45,39 @@ static std::string stmtTupleName(StmtId stmtId) {
   return "S" + std::to_string(stmtId);
 }
 
+static bool isConvertedIsl(llvm::StringRef text) {
+  return !text.empty() && !text.starts_with("<unavailable");
+}
+
+static std::string extractUnavailableReason(llvm::StringRef text) {
+  if (!text.starts_with("<unavailable: "))
+    return "isl conversion failed";
+  size_t end = text.find('>');
+  if (end == llvm::StringRef::npos)
+    return text.str();
+  return text.slice(14, end - 14).str();
+}
+
+static void incrementHistogram(
+    llvm::SmallVectorImpl<std::pair<std::string, unsigned>> &histogram,
+    llvm::StringRef reason) {
+  for (auto &entry : histogram) {
+    if (entry.first == reason) {
+      ++entry.second;
+      return;
+    }
+  }
+  histogram.emplace_back(reason.str(), 1);
+}
+
 struct BuilderContext {
   func::FuncOp func;
   PolyhedralScop scop;
   PolyhedralBuildOptions options;
   IslCtxOwner islCtx;
-  DenseSet<Operation *> assignedAccessOps;
-  DenseMap<Operation *, AccessId> loadOwnerAccessId;
-  DenseMap<Operation *, unsigned> originalOpIds;
-  unsigned nextOriginalOpId = 0;
+  DenseMap<Operation *, unsigned> originalOpIndex;
+  DenseMap<unsigned, SmallVector<unsigned, 4>> instancesByOriginalOpId;
+  DenseSet<Operation *> storesWithWriteRootedStmt;
   unsigned lexicalOrder = 0;
 
   MemRefId getOrCreateMemRefId(Value memref) {
@@ -56,70 +89,95 @@ struct BuilderContext {
     return scop.memrefs.size() - 1;
   }
 
-  unsigned getOriginalOpId(Operation *op) {
-    auto it = originalOpIds.find(op);
-    if (it != originalOpIds.end())
+  unsigned registerOriginalOp(Operation *op, AccessKind kind, AffineMap map) {
+    auto it = originalOpIndex.find(op);
+    if (it != originalOpIndex.end())
       return it->second;
-    unsigned id = nextOriginalOpId++;
-    originalOpIds[op] = id;
-    return id;
-  }
 
-  void recordSharedLoadDiagnostic(Operation *loadOp, StmtId currentStmtId) {
-    auto ownerIt = loadOwnerAccessId.find(loadOp);
-    if (ownerIt == loadOwnerAccessId.end())
-      return;
-    const PolyhedralAccess &ownerAccess = scop.accesses[ownerIt->second];
-    std::string diag = llvm::formatv(
-        "shared-load: access A{0} used by stmt S{1} and S{2}; assigned to S{1} "
-        "only",
-        ownerAccess.accessId, ownerAccess.stmtId, currentStmtId);
-    scop.sharedLoadDiagnostics.push_back(diag);
-  }
+    unsigned originalOpId = scop.originalAccesses.size();
+    originalOpIndex[op] = originalOpId;
 
-  unsigned makeAccess(Operation *op, AccessKind kind, AffineMap map,
-                      StmtId stmtIdForTuple) {
-    PolyhedralAccess access;
-    access.accessId = scop.accesses.size();
-    access.accessInstanceId = access.accessId;
-    access.originalOpId = getOriginalOpId(op);
-    access.stmtId = stmtIdForTuple;
-    access.op = op;
-    access.kind = kind;
-    access.guardKind = detectGuardKind(op, func);
-    access.affineMapText = printAffineMap(map);
+    PolyhedralOriginalAccess original;
+    original.originalOpId = originalOpId;
+    original.op = op;
+    original.kind = kind;
+    original.opName = op->getName().getStringRef().str();
+    original.locText = printLocation(op);
+    original.affineMapText = printAffineMap(map);
 
     if (auto loadOp = dyn_cast<affine::AffineLoadOp>(op)) {
-      access.memref = loadOp.getMemRef();
+      original.memref = loadOp.getMemRef();
     } else if (auto storeOp = dyn_cast<affine::AffineStoreOp>(op)) {
-      access.memref = storeOp.getMemRef();
+      original.memref = storeOp.getMemRef();
     }
-    access.memrefId = getOrCreateMemRefId(access.memref);
-    access.accessTupleName = memrefTupleName(access.memrefId);
-
-    if (auto domain = buildDomainTextForOp(op))
-      access.domainText = *domain;
-    else
-      access.domainText = unavailableText();
-
-    access.effectiveDomainText =
-        buildEffectiveDomainText(access.domainText, access.guardKind);
-
-    if (auto relation = buildRelationTextForAccess(op))
-      access.relationText = *relation;
-    else
-      access.relationText = unavailableText();
-
-    scop.accesses.push_back(access);
-    assignedAccessOps.insert(op);
-    if (kind == AccessKind::Read)
-      loadOwnerAccessId[op] = access.accessId;
-    return access.accessId;
+    original.memrefId = getOrCreateMemRefId(original.memref);
+    scop.originalAccesses.push_back(original);
+    return originalOpId;
   }
 
-  void attachAccessToStmt(unsigned accessId, PolyhedralStmt &stmt) {
-    scop.accesses[accessId].stmtId = stmt.stmtId;
-    stmt.accessIds.push_back(accessId);
+  bool opHasAnyInstance(Operation *op) const {
+    auto it = originalOpIndex.find(op);
+    if (it == originalOpIndex.end())
+      return false;
+    auto instIt = instancesByOriginalOpId.find(it->second);
+    return instIt != instancesByOriginalOpId.end() && !instIt->second.empty();
+  }
+
+  unsigned makeAccessInstance(Operation *op, AccessKind kind, AffineMap map,
+                              StmtId stmtId) {
+    unsigned originalOpId = registerOriginalOp(op, kind, map);
+
+    unsigned firstInstanceId = 0;
+    bool hasPriorInstance = false;
+    if (auto it = instancesByOriginalOpId.find(originalOpId);
+        it != instancesByOriginalOpId.end() && !it->second.empty()) {
+      hasPriorInstance = true;
+      firstInstanceId = it->second.front();
+    }
+
+    PolyhedralAccess instance;
+    instance.accessInstanceId = scop.accessInstances.size();
+    instance.originalOpId = originalOpId;
+    instance.stmtId = stmtId;
+    instance.op = op;
+    instance.kind = kind;
+    instance.guardKind = detectGuardKind(op, func);
+    instance.affineMapText = printAffineMap(map);
+
+    if (auto loadOp = dyn_cast<affine::AffineLoadOp>(op)) {
+      instance.memref = loadOp.getMemRef();
+    } else if (auto storeOp = dyn_cast<affine::AffineStoreOp>(op)) {
+      instance.memref = storeOp.getMemRef();
+    }
+    instance.memrefId = getOrCreateMemRefId(instance.memref);
+    instance.accessTupleName = memrefTupleName(instance.memrefId);
+
+    if (auto domain = buildDomainTextForOp(op))
+      instance.domainText = *domain;
+    else
+      instance.domainText = unavailableText();
+
+    instance.effectiveDomainText =
+        buildEffectiveDomainText(instance.domainText, instance.guardKind);
+
+    if (auto relation = buildRelationTextForAccess(op))
+      instance.relationText = *relation;
+    else
+      instance.relationText = unavailableText();
+
+    if (hasPriorInstance) {
+      instance.isClonedInstance = true;
+      instance.clonedFromAccessInstanceId = firstInstanceId;
+    }
+
+    scop.accessInstances.push_back(instance);
+    instancesByOriginalOpId[originalOpId].push_back(instance.accessInstanceId);
+    return instance.accessInstanceId;
+  }
+
+  void attachInstanceToStmt(unsigned accessInstanceId, PolyhedralStmt &stmt) {
+    scop.accessInstances[accessInstanceId].stmtId = stmt.stmtId;
+    stmt.accessInstanceIds.push_back(accessInstanceId);
   }
 
   PolyhedralStmt beginStatement(StatementKind kind, Operation *anchor,
@@ -137,28 +195,30 @@ struct BuilderContext {
     return stmt;
   }
 
-  void populateIslForAccess(unsigned accessId, llvm::StringRef stmtTuple) {
-    PolyhedralAccess &access = scop.accesses[accessId];
-    auto relation = buildRelationForAccess(access.op);
+  void populateIslForInstance(unsigned accessInstanceId,
+                              llvm::StringRef stmtTuple) {
+    PolyhedralAccess &instance = scop.accessInstances[accessInstanceId];
+    auto relation = buildRelationForAccess(instance.op);
     if (!relation) {
-      access.islRelationText = unavailableIslText("relation extraction failed");
+      instance.islRelationText =
+          unavailableIslText("relation extraction failed");
       return;
     }
 
     std::string unsupportedReason;
-    if (access.guardKind == GuardKind::AffineIf &&
+    if (instance.guardKind == GuardKind::AffineIf &&
         relation->getNumLocalVars() > 0) {
       unsupportedReason =
           "affine.if guard contains symbols/local dims not supported";
     }
 
     auto islMap = convertRelationToIslMap(*relation, stmtTuple,
-                                          access.accessTupleName, islCtx,
+                                          instance.accessTupleName, islCtx,
                                           unsupportedReason);
-    access.symbolNames = islMap.symbolNames;
-    access.islRelationText = islMap.text;
+    instance.symbolNames = islMap.symbolNames;
+    instance.islRelationText = islMap.text;
     if (!islMap.parsed && !islMap.parseError.empty())
-      access.islRelationText += " (" + islMap.parseError + ")";
+      instance.islRelationText += " (" + islMap.parseError + ")";
   }
 
   void populateIslForStatement(PolyhedralStmt &stmt) {
@@ -222,8 +282,8 @@ struct BuilderContext {
     }
 
     populateIslForStatement(stmt);
-    for (AccessId accessId : stmt.accessIds)
-      populateIslForAccess(accessId, stmt.domainTupleName);
+    for (AccessId instanceId : stmt.accessInstanceIds)
+      populateIslForInstance(instanceId, stmt.domainTupleName);
 
     scop.statements.push_back(std::move(stmt));
   }
@@ -235,15 +295,10 @@ struct BuilderContext {
     for (Operation &op : block->getOperations()) {
       if (&op == store)
         break;
-      if (assignedAccessOps.contains(&op)) {
-        if (isa<affine::AffineLoadOp>(&op))
-          recordSharedLoadDiagnostic(&op, stmt.stmtId);
-        continue;
-      }
       if (auto loadOp = dyn_cast<affine::AffineLoadOp>(&op)) {
-        unsigned loadAccessId = makeAccess(&op, AccessKind::Read,
-                                           loadOp.getAffineMap(), stmt.stmtId);
-        attachAccessToStmt(loadAccessId, stmt);
+        unsigned loadInstanceId = makeAccessInstance(
+            &op, AccessKind::Read, loadOp.getAffineMap(), stmt.stmtId);
+        attachInstanceToStmt(loadInstanceId, stmt);
       }
     }
   }
@@ -251,31 +306,26 @@ struct BuilderContext {
   void buildWriteRootedStatements() {
     func.walk([&](affine::AffineStoreOp storeOp) {
       Operation *store = storeOp.getOperation();
-      if (assignedAccessOps.contains(store))
+      if (storesWithWriteRootedStmt.contains(store))
         return;
 
       Block *block = store->getBlock();
       auto stmt = beginStatement(StatementKind::WriteRooted, store, store,
                                  block);
 
-      unsigned storeAccessId =
-          makeAccess(store, AccessKind::MustWrite, storeOp.getAffineMap(),
-                     stmt.stmtId);
-      attachAccessToStmt(storeAccessId, stmt);
+      unsigned storeInstanceId = makeAccessInstance(
+          store, AccessKind::MustWrite, storeOp.getAffineMap(), stmt.stmtId);
+      attachInstanceToStmt(storeInstanceId, stmt);
+      storesWithWriteRootedStmt.insert(store);
 
       BackwardSliceResult slice = collectConservativeBackwardSlice(storeOp);
       if (slice.success) {
         stmt.internalOps = std::move(slice.internalOps);
         for (Operation *loadOp : slice.loadOps) {
-          if (assignedAccessOps.contains(loadOp)) {
-            recordSharedLoadDiagnostic(loadOp, stmt.stmtId);
-            continue;
-          }
           auto affineLoad = cast<affine::AffineLoadOp>(loadOp);
-          unsigned loadAccessId =
-              makeAccess(loadOp, AccessKind::Read, affineLoad.getAffineMap(),
-                         stmt.stmtId);
-          attachAccessToStmt(loadAccessId, stmt);
+          unsigned loadInstanceId = makeAccessInstance(
+              loadOp, AccessKind::Read, affineLoad.getAffineMap(), stmt.stmtId);
+          attachInstanceToStmt(loadInstanceId, stmt);
         }
       } else {
         collectSameBlockPrecedingLoads(storeOp, stmt);
@@ -289,7 +339,7 @@ struct BuilderContext {
     for (Block &block : func.getBody().getBlocks()) {
       SmallVector<Operation *, 8> pendingOps;
       for (Operation &op : block) {
-        if (assignedAccessOps.contains(&op))
+        if (opHasAnyInstance(&op))
           continue;
         if (isa<affine::AffineLoadOp, affine::AffineStoreOp>(&op))
           pendingOps.push_back(&op);
@@ -302,13 +352,13 @@ struct BuilderContext {
 
       for (Operation *op : pendingOps) {
         if (auto loadOp = dyn_cast<affine::AffineLoadOp>(op)) {
-          unsigned accessId =
-              makeAccess(op, AccessKind::Read, loadOp.getAffineMap(), stmt.stmtId);
-          attachAccessToStmt(accessId, stmt);
+          unsigned instanceId = makeAccessInstance(
+              op, AccessKind::Read, loadOp.getAffineMap(), stmt.stmtId);
+          attachInstanceToStmt(instanceId, stmt);
         } else if (auto storeOp = dyn_cast<affine::AffineStoreOp>(op)) {
-          unsigned accessId = makeAccess(op, AccessKind::MustWrite,
-                                        storeOp.getAffineMap(), stmt.stmtId);
-          attachAccessToStmt(accessId, stmt);
+          unsigned instanceId = makeAccessInstance(
+              op, AccessKind::MustWrite, storeOp.getAffineMap(), stmt.stmtId);
+          attachInstanceToStmt(instanceId, stmt);
           if (!stmt.rootOp)
             stmt.rootOp = op;
         }
@@ -320,12 +370,12 @@ struct BuilderContext {
 
   void buildAccessCentricFallback() {
     auto handleAccess = [&](Operation *op, AccessKind kind, AffineMap map) {
-      if (assignedAccessOps.contains(op))
+      if (opHasAnyInstance(op))
         return;
       auto stmt =
           beginStatement(StatementKind::AccessCentric, op, op, op->getBlock());
-      unsigned accessId = makeAccess(op, kind, map, stmt.stmtId);
-      attachAccessToStmt(accessId, stmt);
+      unsigned instanceId = makeAccessInstance(op, kind, map, stmt.stmtId);
+      attachInstanceToStmt(instanceId, stmt);
       finalizeStatement(stmt);
     };
 
@@ -337,6 +387,76 @@ struct BuilderContext {
       handleAccess(storeOp.getOperation(), AccessKind::MustWrite,
                    storeOp.getAffineMap());
     });
+  }
+
+  void finalizeSharedLoadDiagnostics() {
+    for (const auto &entry : instancesByOriginalOpId) {
+      unsigned originalOpId = entry.first;
+      const SmallVector<unsigned, 4> &instanceIds = entry.second;
+      if (instanceIds.size() <= 1)
+        continue;
+      if (originalOpId >= scop.originalAccesses.size())
+        continue;
+      if (scop.originalAccesses[originalOpId].kind != AccessKind::Read)
+        continue;
+
+      std::string diag =
+          llvm::formatv("shared-load: originalOp O{0} has read instances",
+                        originalOpId)
+              .str();
+      for (unsigned instanceId : instanceIds) {
+        const PolyhedralAccess &instance = scop.accessInstances[instanceId];
+        diag += llvm::formatv(" A{0}(S{1})", instanceId, instance.stmtId).str();
+      }
+      scop.sharedLoadDiagnostics.push_back(std::move(diag));
+    }
+  }
+
+  void computeCoverageReport() {
+    PolyhedralCoverage &cov = scop.coverage;
+    cov.stmtCount = scop.statements.size();
+    cov.originalAccessCount = scop.originalAccesses.size();
+    cov.accessInstanceCount = scop.accessInstances.size();
+
+    for (const PolyhedralAccess &instance : scop.accessInstances) {
+      if (instance.kind == AccessKind::Read)
+        ++cov.readInstanceCount;
+      else if (instance.kind == AccessKind::MustWrite)
+        ++cov.writeInstanceCount;
+
+      if (instance.guardKind == GuardKind::AffineIf)
+        ++cov.guardedInstanceCount;
+      if (!instance.symbolNames.empty())
+        ++cov.symbolicInstanceCount;
+      if (instance.isClonedInstance)
+        ++cov.clonedInstanceCount;
+
+      bool converted = isConvertedIsl(instance.islRelationText);
+      if (instance.kind == AccessKind::Read) {
+        if (converted)
+          ++cov.convertedReadInstances;
+      } else if (instance.kind == AccessKind::MustWrite) {
+        if (converted)
+          ++cov.convertedWriteInstances;
+      }
+
+      if (!converted) {
+        ++cov.skippedInstances;
+        std::string reason = extractUnavailableReason(instance.islRelationText);
+        if (llvm::StringRef(reason).contains("local/floordiv"))
+          ++cov.localUnsupportedCount;
+        incrementHistogram(cov.unsupportedReasonHistogram, reason);
+      }
+    }
+
+    for (const auto &entry : instancesByOriginalOpId) {
+      if (entry.second.size() <= 1)
+        continue;
+      if (entry.first >= scop.originalAccesses.size())
+        continue;
+      if (scop.originalAccesses[entry.first].kind == AccessKind::Read)
+        ++cov.sharedOriginalAccessCount;
+    }
   }
 
   void mergeUnionStats(const UnionBuildResult &build) {
@@ -364,22 +484,22 @@ struct BuilderContext {
 
     for (const PolyhedralStmt &stmt : scop.statements) {
       appendText(domainUnion, stmt.domainText);
-      if (!llvm::StringRef(stmt.islDomainText).starts_with("<unavailable"))
+      if (isConvertedIsl(stmt.islDomainText))
         islDomains.push_back(stmt.islDomainText);
-      if (!llvm::StringRef(stmt.islScheduleText).starts_with("<unavailable"))
+      if (isConvertedIsl(stmt.islScheduleText))
         islScheduleMaps.push_back(stmt.islScheduleText);
       appendText(scop.scheduleUnionMapText, stmt.islScheduleText);
 
-      for (AccessId accessId : stmt.accessIds) {
-        const PolyhedralAccess &access = scop.accesses[accessId];
-        if (llvm::StringRef(access.islRelationText).starts_with("<unavailable"))
+      for (AccessId instanceId : stmt.accessInstanceIds) {
+        const PolyhedralAccess &instance = scop.accessInstances[instanceId];
+        if (!isConvertedIsl(instance.islRelationText))
           continue;
-        if (access.kind == AccessKind::Read) {
-          readMaps.push_back(access.relationText);
-          islReadMaps.push_back(access.islRelationText);
-        } else if (access.kind == AccessKind::MustWrite) {
-          writeMaps.push_back(access.relationText);
-          islWriteMaps.push_back(access.islRelationText);
+        if (instance.kind == AccessKind::Read) {
+          readMaps.push_back(instance.relationText);
+          islReadMaps.push_back(instance.islRelationText);
+        } else if (instance.kind == AccessKind::MustWrite) {
+          writeMaps.push_back(instance.relationText);
+          islWriteMaps.push_back(instance.islRelationText);
         }
       }
     }
@@ -424,9 +544,25 @@ struct BuilderContext {
     mergeUnionStats(islScheduleUnion);
 
     if (options.computeFlowSmoke) {
-      scop.flowSmokeStatus =
-          computeFlowSmoke(scop.islReadUnionMapText, scop.islWriteUnionMapText,
-                           islCtx);
+      bool incompleteUnions =
+          llvm::StringRef(scop.islReadUnionMapText).starts_with("<unavailable") ||
+          llvm::StringRef(scop.islWriteUnionMapText).starts_with("<unavailable") ||
+          scop.islUnionReadEntries == 0 || scop.islUnionWriteEntries == 0;
+      if (incompleteUnions) {
+        scop.flowSmokeStatus = "skipped due to incomplete union maps";
+      } else {
+        std::string status = computeFlowSmoke(scop.islReadUnionMapText,
+                                              scop.islWriteUnionMapText,
+                                              islCtx);
+        if (status == "unavailable") {
+          scop.flowSmokeStatus = "unavailable";
+        } else if (scop.coverage.skippedInstances > 0 ||
+                   scop.islUnionSkipped > 0) {
+          scop.flowSmokeStatus = "succeeded-with-skipped-inputs";
+        } else {
+          scop.flowSmokeStatus = status;
+        }
+      }
     }
   }
 };
@@ -461,6 +597,8 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   ctx.buildWriteRootedStatements();
   ctx.buildAffineBlockStatements();
   ctx.buildAccessCentricFallback();
+  ctx.finalizeSharedLoadDiagnostics();
+  ctx.computeCoverageReport();
   ctx.buildUnionMaps();
 
   return std::move(ctx.scop);

@@ -45,6 +45,66 @@ static void printInternalOps(const PolyhedralStmt &stmt, llvm::raw_ostream &os) 
   }
 }
 
+static void printCoverageHuman(const PolyhedralCoverage &cov,
+                               llvm::raw_ostream &os) {
+  os << "  coverage:\n";
+  os << "    stmt_count: " << cov.stmtCount << "\n";
+  os << "    original_access_count: " << cov.originalAccessCount << "\n";
+  os << "    access_instance_count: " << cov.accessInstanceCount << "\n";
+  os << "    read_instance_count: " << cov.readInstanceCount << "\n";
+  os << "    write_instance_count: " << cov.writeInstanceCount << "\n";
+  os << "    converted_read_instances: " << cov.convertedReadInstances << "\n";
+  os << "    converted_write_instances: " << cov.convertedWriteInstances << "\n";
+  os << "    skipped_instances: " << cov.skippedInstances << "\n";
+  os << "    guarded_instance_count: " << cov.guardedInstanceCount << "\n";
+  os << "    symbolic_instance_count: " << cov.symbolicInstanceCount << "\n";
+  os << "    local_unsupported_count: " << cov.localUnsupportedCount << "\n";
+  os << "    shared_original_access_count: " << cov.sharedOriginalAccessCount
+     << "\n";
+  os << "    cloned_instance_count: " << cov.clonedInstanceCount << "\n";
+  os << "    unsupported_reasons:";
+  if (cov.unsupportedReasonHistogram.empty())
+    os << " <none>";
+  else {
+    for (const auto &entry : cov.unsupportedReasonHistogram)
+      os << " " << entry.first << ": " << entry.second;
+  }
+  os << "\n";
+}
+
+static void printCoverageJson(const PolyhedralCoverage &cov,
+                              llvm::raw_ostream &os) {
+  os << "  \"coverage\": {\n";
+  os << "    \"stmt_count\": " << cov.stmtCount << ",\n";
+  os << "    \"original_access_count\": " << cov.originalAccessCount << ",\n";
+  os << "    \"access_instance_count\": " << cov.accessInstanceCount << ",\n";
+  os << "    \"read_instance_count\": " << cov.readInstanceCount << ",\n";
+  os << "    \"write_instance_count\": " << cov.writeInstanceCount << ",\n";
+  os << "    \"converted_read_instances\": " << cov.convertedReadInstances
+     << ",\n";
+  os << "    \"converted_write_instances\": " << cov.convertedWriteInstances
+     << ",\n";
+  os << "    \"skipped_instances\": " << cov.skippedInstances << ",\n";
+  os << "    \"guarded_instance_count\": " << cov.guardedInstanceCount
+     << ",\n";
+  os << "    \"symbolic_instance_count\": " << cov.symbolicInstanceCount
+     << ",\n";
+  os << "    \"local_unsupported_count\": " << cov.localUnsupportedCount
+     << ",\n";
+  os << "    \"shared_original_access_count\": "
+     << cov.sharedOriginalAccessCount << ",\n";
+  os << "    \"cloned_instance_count\": " << cov.clonedInstanceCount
+     << ",\n    \"unsupported_reasons\": {";
+  for (auto it = cov.unsupportedReasonHistogram.begin();
+       it != cov.unsupportedReasonHistogram.end(); ++it) {
+    if (it != cov.unsupportedReasonHistogram.begin())
+      os << ", ";
+    printJsonString(it->first, os);
+    os << ": " << it->second;
+  }
+  os << "}\n  },\n";
+}
+
 } // namespace
 
 void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
@@ -58,7 +118,8 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "  affine.load: " << scop.affineLoadCount << "\n";
   os << "  affine.store: " << scop.affineStoreCount << "\n";
   os << "  statement_count: " << scop.statements.size() << "\n";
-  os << "  access_count: " << scop.accesses.size() << "\n";
+  os << "  access_instance_count: " << scop.accessInstances.size() << "\n";
+  os << "  original_access_count: " << scop.originalAccesses.size() << "\n";
   os << "  memref_count: " << scop.memrefs.size() << "\n";
   os << "  write_rooted_stmts: " << scop.writeRootedStmtCount << "\n";
   os << "  affine_block_stmts: " << scop.affineBlockStmtCount << "\n";
@@ -122,6 +183,8 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
       os << "    " << diag << "\n";
   }
 
+  printCoverageHuman(scop.coverage, os);
+
   if (!scop.memrefs.empty()) {
     os << "  memref-table:\n";
     for (auto pair : llvm::enumerate(scop.memrefs)) {
@@ -151,34 +214,48 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
       os << "      internal_ops: ";
       printInternalOps(stmt, os);
       os << "\n";
-      os << "      accesses:";
-      for (AccessId accessId : stmt.accessIds)
-        os << " access#" << accessId;
+      os << "      access_instances:";
+      for (AccessId instanceId : stmt.accessInstanceIds)
+        os << " A" << instanceId;
       os << "\n";
     }
   }
 
-  if (!scop.accesses.empty()) {
-    os << "  accesses:\n";
-    for (const auto &access : scop.accesses) {
-      os << "    access#" << access.accessId << " stmt#" << access.stmtId
-         << " memref#" << access.memrefId << " (" << access.accessTupleName
+  if (!scop.originalAccesses.empty()) {
+    os << "  original_accesses:\n";
+    for (const auto &original : scop.originalAccesses) {
+      os << "    originalOp#" << original.originalOpId << " kind="
+         << stringifyAccessKind(original.kind) << " op=" << original.opName
+         << "\n";
+      os << "      loc: " << original.locText << "\n";
+      os << "      memref#" << original.memrefId << "\n";
+      os << "      affine-map: " << original.affineMapText << "\n";
+    }
+  }
+
+  if (!scop.accessInstances.empty()) {
+    os << "  access_instances:\n";
+    for (const auto &instance : scop.accessInstances) {
+      os << "    instance#" << instance.accessInstanceId << " originalOp#"
+         << instance.originalOpId << " stmt#" << instance.stmtId
+         << " memref#" << instance.memrefId << " (" << instance.accessTupleName
          << ")"
-         << " kind=" << stringifyAccessKind(access.kind)
-         << " guard=" << stringifyGuardKind(access.guardKind) << "\n";
-      os << "      op: ";
-      printOp(access.op, os);
+         << " kind=" << stringifyAccessKind(instance.kind)
+         << " guard=" << stringifyGuardKind(instance.guardKind);
+      if (instance.isClonedInstance)
+        os << " cloned";
       os << "\n";
-      os << "      original_op_id: " << access.originalOpId << "\n";
-      os << "      access_instance_id: " << access.accessInstanceId << "\n";
-      os << "      affine-map: " << access.affineMapText << "\n";
-      os << "      domain: " << access.domainText << "\n";
-      os << "      effective-domain: " << access.effectiveDomainText << "\n";
-      os << "      relation: " << access.relationText << "\n";
-      os << "      isl_relation: " << access.islRelationText << "\n";
-      if (!access.sharedLoadDiagnostic.empty())
-        os << "      shared_load_diagnostic: " << access.sharedLoadDiagnostic
-           << "\n";
+      os << "      op: ";
+      printOp(instance.op, os);
+      os << "\n";
+      os << "      affine-map: " << instance.affineMapText << "\n";
+      os << "      domain: " << instance.domainText << "\n";
+      os << "      effective-domain: " << instance.effectiveDomainText << "\n";
+      os << "      relation: " << instance.relationText << "\n";
+      os << "      isl_relation: " << instance.islRelationText << "\n";
+      if (instance.clonedFromAccessInstanceId)
+        os << "      cloned_from_instance: "
+           << *instance.clonedFromAccessInstanceId << "\n";
     }
   }
 }
@@ -201,7 +278,10 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   os << "  \"affine_load\": " << scop.affineLoadCount << ",\n";
   os << "  \"affine_store\": " << scop.affineStoreCount << ",\n";
   os << "  \"statement_count\": " << scop.statements.size() << ",\n";
-  os << "  \"access_count\": " << scop.accesses.size() << ",\n";
+  os << "  \"access_instance_count\": " << scop.accessInstances.size()
+     << ",\n";
+  os << "  \"original_access_count\": " << scop.originalAccesses.size()
+     << ",\n";
   os << "  \"memref_count\": " << scop.memrefs.size() << ",\n";
   os << "  \"write_rooted_stmts\": " << scop.writeRootedStmtCount << ",\n";
   os << "  \"affine_block_stmts\": " << scop.affineBlockStmtCount << ",\n";
@@ -275,6 +355,25 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     printJsonString(*it, os);
   }
   os << "],\n";
+  printCoverageJson(scop.coverage, os);
+  os << "  \"original_accesses\": [\n";
+  for (auto pair : llvm::enumerate(scop.originalAccesses)) {
+    const auto &original = pair.value();
+    os << "    {\"original_op_id\": " << original.originalOpId
+       << ", \"kind\": ";
+    printJsonString(stringifyAccessKind(original.kind), os);
+    os << ", \"op_name\": ";
+    printJsonString(original.opName, os);
+    os << ", \"loc\": ";
+    printJsonString(original.locText, os);
+    os << ", \"memref_id\": " << original.memrefId << ", \"affine_map\": ";
+    printJsonString(original.affineMapText, os);
+    os << "}";
+    if (pair.index() + 1 != scop.originalAccesses.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "  ],\n";
   os << "  \"statements\": [\n";
   for (auto pair : llvm::enumerate(scop.statements)) {
     const auto &stmt = pair.value();
@@ -293,12 +392,12 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     os << ", \"isl_schedule\": ";
     printJsonString(stmt.islScheduleText, os);
     os << ", \"internal_op_count\": " << stmt.internalOps.size();
-    os << ", \"accesses\": [";
-    for (auto accessIt = stmt.accessIds.begin();
-         accessIt != stmt.accessIds.end(); ++accessIt) {
-      if (accessIt != stmt.accessIds.begin())
+    os << ", \"access_instances\": [";
+    for (auto instanceIt = stmt.accessInstanceIds.begin();
+         instanceIt != stmt.accessInstanceIds.end(); ++instanceIt) {
+      if (instanceIt != stmt.accessInstanceIds.begin())
         os << ", ";
-      os << *accessIt;
+      os << *instanceIt;
     }
     os << "]}";
     if (pair.index() + 1 != scop.statements.size())
@@ -306,33 +405,35 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     os << "\n";
   }
   os << "  ],\n";
-  os << "  \"accesses\": [\n";
-  for (auto pair : llvm::enumerate(scop.accesses)) {
-    const auto &access = pair.value();
-    os << "    {\"access_id\": " << access.accessId
-       << ", \"stmt_id\": " << access.stmtId
-       << ", \"memref_id\": " << access.memrefId << ", \"memref_tuple\": ";
-    printJsonString(access.accessTupleName, os);
+  os << "  \"access_instances\": [\n";
+  for (auto pair : llvm::enumerate(scop.accessInstances)) {
+    const auto &instance = pair.value();
+    os << "    {\"access_instance_id\": " << instance.accessInstanceId
+       << ", \"original_op_id\": " << instance.originalOpId
+       << ", \"stmt_id\": " << instance.stmtId
+       << ", \"memref_id\": " << instance.memrefId << ", \"memref_tuple\": ";
+    printJsonString(instance.accessTupleName, os);
     os << ", \"kind\": ";
-    printJsonString(stringifyAccessKind(access.kind), os);
+    printJsonString(stringifyAccessKind(instance.kind), os);
     os << ", \"guard\": ";
-    printJsonString(stringifyGuardKind(access.guardKind), os);
-    os << ", \"original_op_id\": " << access.originalOpId
-       << ", \"access_instance_id\": " << access.accessInstanceId;
+    printJsonString(stringifyGuardKind(instance.guardKind), os);
+    os << ", \"is_cloned_instance\": "
+       << (instance.isClonedInstance ? "true" : "false");
+    if (instance.clonedFromAccessInstanceId)
+      os << ", \"cloned_from_access_instance_id\": "
+         << *instance.clonedFromAccessInstanceId;
     os << ", \"affine_map\": ";
-    printJsonString(access.affineMapText, os);
+    printJsonString(instance.affineMapText, os);
     os << ", \"domain\": ";
-    printJsonString(access.domainText, os);
+    printJsonString(instance.domainText, os);
     os << ", \"effective_domain\": ";
-    printJsonString(access.effectiveDomainText, os);
+    printJsonString(instance.effectiveDomainText, os);
     os << ", \"relation\": ";
-    printJsonString(access.relationText, os);
+    printJsonString(instance.relationText, os);
     os << ", \"isl_relation\": ";
-    printJsonString(access.islRelationText, os);
-    os << ", \"shared_load_diagnostic\": ";
-    printJsonString(access.sharedLoadDiagnostic, os);
+    printJsonString(instance.islRelationText, os);
     os << "}";
-    if (pair.index() + 1 != scop.accesses.size())
+    if (pair.index() + 1 != scop.accessInstances.size())
       os << ",";
     os << "\n";
   }

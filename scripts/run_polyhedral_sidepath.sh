@@ -32,5 +32,5 @@ if [[ -f "${KERNEL}" ]]; then
   echo ""
   echo "== kernel-affine compatibility: ${BENCH} =="
   "${OPT}" "${KERNEL}" \
-    -streamhls-dump-polyhedral-info='source-kind=kernel-affine validation-mode=kernel-compatibility'
+    -streamhls-dump-polyhedral-info='source-kind=kernel-affine validation-mode=compatibility'
 fi

@@ -94,7 +94,7 @@ streamhls-opt \
 streamhls-opt \
   ../tests/streamhls_900_polybench_200MHz/gesummv_900/gesummv/mlir/kernel/gesummv.mlir \
   -streamhls-dump-polyhedral-info='source-kind=kernel-affine \
-    validation-mode=kernel-compatibility'
+    validation-mode=compatibility'
 ```
 
 Kernel MLIR may contain multiple `@forward*` functions after dataflow lowering;
@@ -129,6 +129,6 @@ Under `test/polyhedral_synthetic/`:
 - Locals / floordiv / mod: detected; ISL conversion returns precise
   `<unavailable: local/floordiv dims not supported: numLocals=...>`
 - Complex mod/floordiv in polybench kernels may leave some access maps unavailable
-- Shared loads: first write-rooted statement wins; diagnostics emitted
+- Shared loads: each statement gets its own read instance; diagnostics list all instances
 - Flow smoke (`--compute-deps`): optional ISL union flow call, not formal RAW/WAR/WAW
 - Default pipeline and HLS C emit unchanged

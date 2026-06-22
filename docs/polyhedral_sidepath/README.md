@@ -22,6 +22,7 @@ Files:
 | `statement_strategy.md` | `analysis_docs/27_statement_model_strategy_for_streamhls_polyhedral.md` |
 | `statement_model_design.md` | `analysis_docs/28_polyhedral_statement_model_design.md` |
 | `isl_backed_scop_plan.md` | `analysis_docs/29_isl_backed_polyhedral_scop_plan.md` |
+| `access_instance_model.md` | per-statement access instances (Round 5) |
 | `validation_pipeline.md` | input-linalg → affine prep + dump commands |
 | `sidepath_manifest.md` | `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md` |
 

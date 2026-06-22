@@ -1,0 +1,40 @@
+# Access Instance Model (Repo Summary)
+
+Source: workspace `analysis_docs/31_access_instance_model_and_dependence_readiness.md`
+
+## Problem
+
+First-owner-wins shared-load assignment dropped read maps from later statements.
+
+## Solution
+
+Two-level model:
+
+```text
+PolyhedralOriginalAccess  — one MLIR load/store op
+PolyhedralAccess          — per-statement access instance
+```
+
+Each write-rooted statement creates its own read instances for backward-slice
+loads, even when the same original load is shared.
+
+## Key fields
+
+- `PolyhedralScop::originalAccesses`
+- `PolyhedralScop::accessInstances`
+- `PolyhedralStmt::accessInstanceIds`
+- `isClonedInstance` / `clonedFromAccessInstanceId`
+
+## Diagnostics
+
+```text
+shared-load: originalOp O1 has read instances A1(S0) A3(S1)
+```
+
+## Coverage
+
+Human/json `coverage:` section reports instance conversion metrics.
+
+## Boundaries
+
+No formal dependence analysis yet. Default pipeline / HLS C unchanged.

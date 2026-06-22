@@ -5,6 +5,7 @@
 #include "mlir/IR/Value.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralIds.h"
 
+#include <optional>
 #include <string>
 
 namespace mlir {
@@ -23,12 +24,24 @@ enum class GuardKind {
   Unknown,
 };
 
+/// Registry entry for one original MLIR affine.load/store op.
+struct PolyhedralOriginalAccess {
+  unsigned originalOpId = 0;
+  Operation *op = nullptr;
+  Value memref;
+  MemRefId memrefId = 0;
+  AccessKind kind = AccessKind::Read;
+  std::string opName;
+  std::string locText;
+  std::string affineMapText;
+};
+
+/// Per-statement memory access relation instance.
 struct PolyhedralAccess {
-  AccessId accessId = 0;
+  AccessId accessInstanceId = 0;
+  unsigned originalOpId = 0;
   StmtId stmtId = 0;
   MemRefId memrefId = 0;
-  unsigned originalOpId = 0;
-  unsigned accessInstanceId = 0;
   Operation *op = nullptr;
   Value memref;
   AccessKind kind = AccessKind::Read;
@@ -39,7 +52,8 @@ struct PolyhedralAccess {
   std::string effectiveDomainText;
   std::string relationText;
   std::string islRelationText;
-  std::string sharedLoadDiagnostic;
+  bool isClonedInstance = false;
+  std::optional<unsigned> clonedFromAccessInstanceId;
   llvm::SmallVector<std::string, 4> symbolNames;
 };
 

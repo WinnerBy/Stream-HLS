@@ -8,6 +8,19 @@ Source: workspace `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md`
 polyhedral-isl-mvp
 ```
 
+## Added/Updated Round 5
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralOriginalAccess (in PolyhedralAccess.h)
+include/streamhls/Analysis/Polyhedral/PolyhedralCoverage.h
+PolyhedralScop: originalAccesses + accessInstances
+PolyhedralStmt: accessInstanceIds
+PolyhedralScopBuilder: per-stmt instance cloning for shared loads
+PolyhedralDump: coverage report + original_accesses + access_instances sections
+docs/polyhedral_sidepath/access_instance_model.md
+analysis_docs/31_access_instance_model_and_dependence_readiness.md
+```
+
 ## Added/Updated Round 4
 
 ```text

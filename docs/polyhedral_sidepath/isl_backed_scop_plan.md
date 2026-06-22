@@ -28,3 +28,5 @@ Primary: `mlir/input/*.mlir` + `streamhls-base-kernel-pipeline debug-point=4`
 See `validation_pipeline.md`.
 
 Default pipeline / HLS C unchanged.
+
+Instance-based unions and coverage report (Round 5).

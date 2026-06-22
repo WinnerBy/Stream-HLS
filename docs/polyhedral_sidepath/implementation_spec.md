@@ -74,3 +74,4 @@ Verified:
 - kernel MLIR compatibility smoke (secondary)
 
 Round 4: real ISL unions, symbol support, shared-load diagnostics, `IslCtxOwner`.
+Round 5: per-statement access instances, coverage report.
