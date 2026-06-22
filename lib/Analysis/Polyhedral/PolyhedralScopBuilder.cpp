@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h"
 
@@ -584,6 +585,8 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   ctx.finalizeSharedLoadDiagnostics();
   ctx.computeCoverageReport();
   ctx.buildUnionMaps();
+  if (options.dumpDataflowGraph)
+    ctx.scop.dataflowGraph = buildPolyhedralDataflowGraph(ctx.scop);
 
   return std::move(ctx.scop);
 }

@@ -9,9 +9,11 @@ namespace streamhls {
 namespace polyhedral {
 
 void dumpPolyhedralScopHuman(const PolyhedralScop &scop, bool withDfg,
-                             bool computeDeps, llvm::raw_ostream &os);
+                             bool computeDeps, bool dumpDataflowGraph,
+                             llvm::raw_ostream &os);
 void dumpPolyhedralScopJson(const PolyhedralScop &scop, bool withDfg,
-                            bool computeDeps, llvm::raw_ostream &os);
+                            bool computeDeps, bool dumpDataflowGraph,
+                            llvm::raw_ostream &os);
 
 } // namespace polyhedral
 } // namespace streamhls

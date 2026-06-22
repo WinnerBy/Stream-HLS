@@ -22,6 +22,18 @@ docs/polyhedral_sidepath/dependence_diagnostics.md
 analysis_docs/32_dependence_diagnostics_design.md
 ```
 
+## Added/Updated Round 7
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h
+lib/Analysis/Polyhedral/PolyhedralDataflowGraph.cpp
+PolyhedralScop: dataflowGraph member
+DumpPolyhedralInfo: dump-dataflow-graph option
+PolyhedralDump: polyhedral_dataflow_graph human/json sections
+docs/polyhedral_sidepath/polyhedral_dataflow_graph.md
+analysis_docs/33_polyhedral_dataflow_graph_and_streamability.md
+```
+
 ## Added/Updated Round 5
 
 ```text

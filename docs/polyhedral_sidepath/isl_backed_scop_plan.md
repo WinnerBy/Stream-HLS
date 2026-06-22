@@ -31,3 +31,4 @@ Default pipeline / HLS C unchanged.
 
 Instance-based unions and coverage report (Round 5).
 Dependence diagnostics (Round 6): see `dependence_diagnostics.md`.
+PDFG diagnostics (Round 7): see `polyhedral_dataflow_graph.md`.

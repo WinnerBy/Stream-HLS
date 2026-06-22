@@ -1,0 +1,111 @@
+#ifndef STREAMHLS_ANALYSIS_POLYHEDRAL_DATAFLOW_GRAPH_H
+#define STREAMHLS_ANALYSIS_POLYHEDRAL_DATAFLOW_GRAPH_H
+
+#include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringMap.h"
+
+#include <string>
+
+namespace mlir {
+namespace streamhls {
+namespace polyhedral {
+
+struct PolyhedralScop;
+
+enum class PolyhedralDataflowEdgeKind {
+  RAW,
+  WAR,
+  WAW,
+  MemoryReuse,
+  Unknown,
+};
+
+enum class PolyhedralStreamability {
+  Streamable,
+  MaybeStreamable,
+  NotStreamable,
+  Unknown,
+};
+
+const char *stringifyDataflowEdgeKind(PolyhedralDataflowEdgeKind kind);
+const char *stringifyStreamability(PolyhedralStreamability streamability);
+
+struct PolyhedralDataflowNode {
+  unsigned nodeId = 0;
+  llvm::SmallVector<unsigned, 2> stmtIds;
+  llvm::SmallVector<unsigned, 4> readMemrefIds;
+  llvm::SmallVector<unsigned, 4> writeMemrefIds;
+  unsigned loopDepth = 0;
+  bool hasGuardedAccess = false;
+  bool hasSymbolicBounds = false;
+  bool hasIncompleteCoverage = false;
+  bool isReductionCandidate = false;
+  std::string reductionReason;
+  std::string domainSummary;
+  std::string scheduleSummary;
+  std::string opSummary;
+};
+
+struct PolyhedralDataflowEdge {
+  unsigned edgeId = 0;
+  unsigned srcNodeId = 0;
+  unsigned dstNodeId = 0;
+  int memrefId = -1;
+  PolyhedralDataflowEdgeKind kind = PolyhedralDataflowEdgeKind::Unknown;
+  PolyhedralStreamability streamability = PolyhedralStreamability::Unknown;
+  std::string relationText;
+  std::string completeness;
+  std::string streamabilityReason;
+  unsigned producerCount = 0;
+  unsigned consumerCount = 0;
+  bool requiresBroadcast = false;
+  bool hasGuard = false;
+  bool hasUnsupported = false;
+  std::string estimatedFifoDepth = "unknown";
+};
+
+struct PolyhedralDataflowFeatures {
+  unsigned nodeCount = 0;
+  unsigned edgeCount = 0;
+  unsigned rawEdgeCount = 0;
+  unsigned warEdgeCount = 0;
+  unsigned wawEdgeCount = 0;
+  unsigned memoryReuseEdgeCount = 0;
+  unsigned streamableEdgeCount = 0;
+  unsigned maybeStreamableEdgeCount = 0;
+  unsigned nonStreamableEdgeCount = 0;
+  unsigned unknownStreamabilityEdgeCount = 0;
+  unsigned memrefCount = 0;
+  unsigned inputMemrefCount = 0;
+  unsigned outputMemrefCount = 0;
+  unsigned tempMemrefCount = 0;
+  unsigned reductionCandidateCount = 0;
+  unsigned guardedNodeCount = 0;
+  unsigned symbolicNodeCount = 0;
+  unsigned maxLoopDepth = 0;
+  bool coverageComplete = false;
+  unsigned fanoutEdgeCount = 0;
+  unsigned estimatedFifoEdgeCount = 0;
+  llvm::StringMap<unsigned> unsupportedReasonHistogram;
+};
+
+struct PolyhedralDataflowGraph {
+  bool enabled = false;
+  llvm::SmallVector<PolyhedralDataflowNode, 8> nodes;
+  llvm::SmallVector<PolyhedralDataflowEdge, 16> edges;
+  PolyhedralDataflowFeatures features;
+  llvm::SmallVector<std::string, 8> warnings;
+};
+
+PolyhedralStreamability
+classifyStreamability(const PolyhedralDataflowEdge &edge,
+                      const PolyhedralScop &scop);
+
+PolyhedralDataflowGraph
+buildPolyhedralDataflowGraph(const PolyhedralScop &scop);
+
+} // namespace polyhedral
+} // namespace streamhls
+} // namespace mlir
+
+#endif // STREAMHLS_ANALYSIS_POLYHEDRAL_DATAFLOW_GRAPH_H

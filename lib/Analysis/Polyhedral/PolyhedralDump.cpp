@@ -1,6 +1,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDump.h"
 
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 
 using namespace mlir;
@@ -28,10 +29,19 @@ static void printOp(Operation *op, llvm::raw_ostream &os) {
 static void printJsonString(llvm::StringRef value, llvm::raw_ostream &os) {
   os << "\"";
   for (char c : value) {
+    unsigned char uc = static_cast<unsigned char>(c);
     if (c == '"' || c == '\\')
       os << '\\' << c;
     else if (c == '\n')
       os << "\\n";
+    else if (c == '\r')
+      os << "\\r";
+    else if (c == '\t')
+      os << "\\t";
+    else if (uc < 0x20) {
+      static const char hex[] = "0123456789abcdef";
+      os << "\\u00" << hex[(uc >> 4) & 0xf] << hex[uc & 0xf];
+    }
     else
       os << c;
   }
@@ -213,10 +223,244 @@ static void printDependencesJson(const PolyhedralDependenceDiagnostics &deps,
   os << "\n  },\n";
 }
 
+static void printUnsignedList(llvm::ArrayRef<unsigned> values,
+                              llvm::raw_ostream &os) {
+  for (unsigned value : values)
+    os << " " << value;
+}
+
+static void printUnsignedListJson(llvm::ArrayRef<unsigned> values,
+                                  llvm::raw_ostream &os) {
+  for (auto it = values.begin(); it != values.end(); ++it) {
+    if (it != values.begin())
+      os << ", ";
+    os << *it;
+  }
+}
+
+static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
+                                    bool dumpDataflowGraph,
+                                    llvm::raw_ostream &os) {
+  os << "  polyhedral_dataflow_graph:\n";
+  os << "    enabled: " << (dumpDataflowGraph ? "true" : "false") << "\n";
+  if (!dumpDataflowGraph)
+    return;
+
+  os << "    nodes:\n";
+  for (const PolyhedralDataflowNode &node : graph.nodes) {
+    os << "      - node_id: " << node.nodeId << "\n";
+    os << "        stmt_ids:";
+    printUnsignedList(node.stmtIds, os);
+    os << "\n        read_memrefs:";
+    printUnsignedList(node.readMemrefIds, os);
+    os << "\n        write_memrefs:";
+    printUnsignedList(node.writeMemrefIds, os);
+    os << "\n        loop_depth: " << node.loopDepth << "\n";
+    os << "        guarded: " << (node.hasGuardedAccess ? "true" : "false")
+       << "\n";
+    os << "        symbolic: " << (node.hasSymbolicBounds ? "true" : "false")
+       << "\n";
+    os << "        incomplete_coverage: "
+       << (node.hasIncompleteCoverage ? "true" : "false") << "\n";
+    os << "        reduction_candidate: "
+       << (node.isReductionCandidate ? "true" : "false") << "\n";
+    if (!node.reductionReason.empty())
+      os << "        reduction_reason: " << node.reductionReason << "\n";
+    os << "        domain: " << node.domainSummary << "\n";
+    os << "        schedule: " << node.scheduleSummary << "\n";
+    os << "        op_summary: " << node.opSummary << "\n";
+  }
+
+  os << "    edges:\n";
+  for (const PolyhedralDataflowEdge &edge : graph.edges) {
+    os << "      - edge_id: " << edge.edgeId << "\n";
+    os << "        src: " << edge.srcNodeId << "\n";
+    os << "        dst: " << edge.dstNodeId << "\n";
+    os << "        memref: "
+       << (edge.memrefId >= 0 ? "M" + std::to_string(edge.memrefId)
+                              : "unknown")
+       << "\n";
+    os << "        kind: " << stringifyDataflowEdgeKind(edge.kind) << "\n";
+    os << "        streamability: "
+       << stringifyStreamability(edge.streamability) << "\n";
+    os << "        reason: " << edge.streamabilityReason << "\n";
+    os << "        relation: " << edge.relationText << "\n";
+    os << "        completeness: " << edge.completeness << "\n";
+    os << "        producer_count: " << edge.producerCount << "\n";
+    os << "        consumer_count: " << edge.consumerCount << "\n";
+    os << "        requires_broadcast: "
+       << (edge.requiresBroadcast ? "true" : "false") << "\n";
+    os << "        estimated_fifo_depth: " << edge.estimatedFifoDepth << "\n";
+  }
+
+  const PolyhedralDataflowFeatures &features = graph.features;
+  os << "    features:\n";
+  os << "      node_count: " << features.nodeCount << "\n";
+  os << "      edge_count: " << features.edgeCount << "\n";
+  os << "      raw_edge_count: " << features.rawEdgeCount << "\n";
+  os << "      war_edge_count: " << features.warEdgeCount << "\n";
+  os << "      waw_edge_count: " << features.wawEdgeCount << "\n";
+  os << "      memory_reuse_edge_count: " << features.memoryReuseEdgeCount
+     << "\n";
+  os << "      streamable_edge_count: " << features.streamableEdgeCount << "\n";
+  os << "      maybe_streamable_edge_count: "
+     << features.maybeStreamableEdgeCount << "\n";
+  os << "      non_streamable_edge_count: "
+     << features.nonStreamableEdgeCount << "\n";
+  os << "      unknown_streamability_edge_count: "
+     << features.unknownStreamabilityEdgeCount << "\n";
+  os << "      memref_count: " << features.memrefCount << "\n";
+  os << "      input_memref_count: " << features.inputMemrefCount << "\n";
+  os << "      output_memref_count: " << features.outputMemrefCount << "\n";
+  os << "      temp_memref_count: " << features.tempMemrefCount << "\n";
+  os << "      reduction_candidate_count: "
+     << features.reductionCandidateCount << "\n";
+  os << "      guarded_node_count: " << features.guardedNodeCount << "\n";
+  os << "      symbolic_node_count: " << features.symbolicNodeCount << "\n";
+  os << "      max_loop_depth: " << features.maxLoopDepth << "\n";
+  os << "      coverage_complete: "
+     << (features.coverageComplete ? "true" : "false") << "\n";
+  os << "      fanout_edge_count: " << features.fanoutEdgeCount << "\n";
+  os << "      estimated_fifo_edge_count: "
+     << features.estimatedFifoEdgeCount << "\n";
+  os << "      unsupported_reasons:";
+  if (features.unsupportedReasonHistogram.empty())
+    os << " <none>";
+  else {
+    for (const auto &entry : features.unsupportedReasonHistogram)
+      os << " " << entry.first() << ": " << entry.second;
+  }
+  os << "\n";
+
+  os << "    warnings:";
+  if (graph.warnings.empty())
+    os << " <none>";
+  else {
+    for (const std::string &warning : graph.warnings)
+      os << " " << warning;
+  }
+  os << "\n";
+}
+
+static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
+                                   bool dumpDataflowGraph,
+                                   llvm::raw_ostream &os) {
+  os << "  \"polyhedral_dataflow_graph\": {\n";
+  os << "    \"enabled\": " << (dumpDataflowGraph ? "true" : "false");
+  if (!dumpDataflowGraph) {
+    os << "\n  },\n";
+    return;
+  }
+
+  os << ",\n    \"nodes\": [\n";
+  for (auto pair : llvm::enumerate(graph.nodes)) {
+    const PolyhedralDataflowNode &node = pair.value();
+    os << "      {\"node_id\": " << node.nodeId << ", \"stmt_ids\": [";
+    printUnsignedListJson(node.stmtIds, os);
+    os << "], \"read_memrefs\": [";
+    printUnsignedListJson(node.readMemrefIds, os);
+    os << "], \"write_memrefs\": [";
+    printUnsignedListJson(node.writeMemrefIds, os);
+    os << "], \"loop_depth\": " << node.loopDepth
+       << ", \"guarded\": " << (node.hasGuardedAccess ? "true" : "false")
+       << ", \"symbolic\": " << (node.hasSymbolicBounds ? "true" : "false")
+       << ", \"incomplete_coverage\": "
+       << (node.hasIncompleteCoverage ? "true" : "false")
+       << ", \"reduction_candidate\": "
+       << (node.isReductionCandidate ? "true" : "false")
+       << ", \"reduction_reason\": ";
+    printJsonString(node.reductionReason, os);
+    os << ", \"domain\": ";
+    printJsonString(node.domainSummary, os);
+    os << ", \"schedule\": ";
+    printJsonString(node.scheduleSummary, os);
+    os << ", \"op_summary\": ";
+    printJsonString(node.opSummary, os);
+    os << "}";
+    if (pair.index() + 1 != graph.nodes.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "    ],\n    \"edges\": [\n";
+  for (auto pair : llvm::enumerate(graph.edges)) {
+    const PolyhedralDataflowEdge &edge = pair.value();
+    os << "      {\"edge_id\": " << edge.edgeId
+       << ", \"src\": " << edge.srcNodeId << ", \"dst\": " << edge.dstNodeId
+       << ", \"memref\": " << edge.memrefId << ", \"kind\": ";
+    printJsonString(stringifyDataflowEdgeKind(edge.kind), os);
+    os << ", \"streamability\": ";
+    printJsonString(stringifyStreamability(edge.streamability), os);
+    os << ", \"reason\": ";
+    printJsonString(edge.streamabilityReason, os);
+    os << ", \"relation\": ";
+    printJsonString(edge.relationText, os);
+    os << ", \"completeness\": ";
+    printJsonString(edge.completeness, os);
+    os << ", \"producer_count\": " << edge.producerCount
+       << ", \"consumer_count\": " << edge.consumerCount
+       << ", \"requires_broadcast\": "
+       << (edge.requiresBroadcast ? "true" : "false")
+       << ", \"estimated_fifo_depth\": ";
+    printJsonString(edge.estimatedFifoDepth, os);
+    os << "}";
+    if (pair.index() + 1 != graph.edges.size())
+      os << ",";
+    os << "\n";
+  }
+
+  const PolyhedralDataflowFeatures &features = graph.features;
+  os << "    ],\n    \"features\": {\n";
+  os << "      \"node_count\": " << features.nodeCount
+     << ",\n      \"edge_count\": " << features.edgeCount
+     << ",\n      \"raw_edge_count\": " << features.rawEdgeCount
+     << ",\n      \"war_edge_count\": " << features.warEdgeCount
+     << ",\n      \"waw_edge_count\": " << features.wawEdgeCount
+     << ",\n      \"memory_reuse_edge_count\": "
+     << features.memoryReuseEdgeCount
+     << ",\n      \"streamable_edge_count\": "
+     << features.streamableEdgeCount
+     << ",\n      \"maybe_streamable_edge_count\": "
+     << features.maybeStreamableEdgeCount
+     << ",\n      \"non_streamable_edge_count\": "
+     << features.nonStreamableEdgeCount
+     << ",\n      \"unknown_streamability_edge_count\": "
+     << features.unknownStreamabilityEdgeCount
+     << ",\n      \"memref_count\": " << features.memrefCount
+     << ",\n      \"input_memref_count\": " << features.inputMemrefCount
+     << ",\n      \"output_memref_count\": " << features.outputMemrefCount
+     << ",\n      \"temp_memref_count\": " << features.tempMemrefCount
+     << ",\n      \"reduction_candidate_count\": "
+     << features.reductionCandidateCount
+     << ",\n      \"guarded_node_count\": " << features.guardedNodeCount
+     << ",\n      \"symbolic_node_count\": " << features.symbolicNodeCount
+     << ",\n      \"max_loop_depth\": " << features.maxLoopDepth
+     << ",\n      \"coverage_complete\": "
+     << (features.coverageComplete ? "true" : "false")
+     << ",\n      \"fanout_edge_count\": " << features.fanoutEdgeCount
+     << ",\n      \"estimated_fifo_edge_count\": "
+     << features.estimatedFifoEdgeCount
+     << ",\n      \"unsupported_reasons\": {";
+  for (auto it = features.unsupportedReasonHistogram.begin();
+       it != features.unsupportedReasonHistogram.end(); ++it) {
+    if (it != features.unsupportedReasonHistogram.begin())
+      os << ", ";
+    printJsonString(it->first(), os);
+    os << ": " << it->second;
+  }
+  os << "}\n    },\n    \"warnings\": [";
+  for (auto it = graph.warnings.begin(); it != graph.warnings.end(); ++it) {
+    if (it != graph.warnings.begin())
+      os << ", ";
+    printJsonString(*it, os);
+  }
+  os << "]\n  },\n";
+}
+
 } // namespace
 
 void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
                                          bool withDfg, bool computeDeps,
+                                         bool dumpDataflowGraph,
                                          llvm::raw_ostream &os) {
   os << "streamhls-dump-polyhedral-info\n";
   os << "  function: " << scop.functionName << "\n";
@@ -234,6 +478,8 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "  access_centric_stmts: " << scop.accessCentricStmtCount << "\n";
   os << "  with-dfg: " << (withDfg ? "requested" : "false") << "\n";
   os << "  compute-deps: " << (computeDeps ? "requested" : "false") << "\n";
+  os << "  dump-dataflow-graph: "
+     << (dumpDataflowGraph ? "requested" : "false") << "\n";
   os << "  flow-smoke: " << scop.flowSmokeStatus << "\n";
   os << "  isl-smoke: " << getISLSmokeString() << "\n";
 
@@ -293,6 +539,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
 
   printCoverageHuman(scop.coverage, os);
   printDependencesHuman(scop.dependences, computeDeps, os);
+  printDataflowGraphHuman(scop.dataflowGraph, dumpDataflowGraph, os);
 
   if (!scop.memrefs.empty()) {
     os << "  memref-table:\n";
@@ -371,6 +618,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
 
 void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
                                         bool withDfg, bool computeDeps,
+                                        bool dumpDataflowGraph,
                                         llvm::raw_ostream &os) {
   os << "{\n";
   os << "  \"pass\": \"streamhls-dump-polyhedral-info\",\n";
@@ -398,6 +646,8 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   os << "  \"with_dfg_requested\": " << (withDfg ? "true" : "false") << ",\n";
   os << "  \"compute_deps_requested\": " << (computeDeps ? "true" : "false")
      << ",\n";
+  os << "  \"dump_dataflow_graph_requested\": "
+     << (dumpDataflowGraph ? "true" : "false") << ",\n";
   os << "  \"flow_smoke\": ";
   printJsonString(scop.flowSmokeStatus, os);
   os << ",\n";
@@ -466,6 +716,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   os << "],\n";
   printCoverageJson(scop.coverage, os);
   printDependencesJson(scop.dependences, computeDeps, os);
+  printDataflowGraphJson(scop.dataflowGraph, dumpDataflowGraph, os);
   os << "  \"original_accesses\": [\n";
   for (auto pair : llvm::enumerate(scop.originalAccesses)) {
     const auto &original = pair.value();

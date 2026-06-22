@@ -28,14 +28,15 @@ struct DumpPolyhedralInfo
   DumpPolyhedralInfo() = default;
   DumpPolyhedralInfo(std::string argDumpFile, std::string argFormat,
                      std::string argStageName, bool argWithDfg,
-                     bool argComputeDeps, std::string argSourceKind,
-                     std::string argPrepPipeline, unsigned argPrepPassCount,
-                     std::string argValidationMode) {
+                     bool argComputeDeps, bool argDumpDataflowGraph,
+                     std::string argSourceKind, std::string argPrepPipeline,
+                     unsigned argPrepPassCount, std::string argValidationMode) {
     dumpFile = argDumpFile;
     format = argFormat;
     stageName = argStageName;
     withDfg = argWithDfg;
     computeDeps = argComputeDeps;
+    dumpDataflowGraph = argDumpDataflowGraph;
     sourceKind = argSourceKind;
     prepPipeline = argPrepPipeline;
     prepPassCount = argPrepPassCount;
@@ -51,15 +52,18 @@ struct DumpPolyhedralInfo
     options.prepPassCount = prepPassCount;
     options.validationMode = validationMode;
     options.computeFlowSmoke = computeDeps;
+    options.dumpDataflowGraph = dumpDataflowGraph;
 
     polyhedral::PolyhedralScopBuilder builder;
     auto scop = builder.build(func, options);
 
     auto emit = [&](llvm::raw_ostream &os) {
       if (format == "json")
-        polyhedral::dumpPolyhedralScopJson(scop, withDfg, computeDeps, os);
+        polyhedral::dumpPolyhedralScopJson(scop, withDfg, computeDeps,
+                                           dumpDataflowGraph, os);
       else
-        polyhedral::dumpPolyhedralScopHuman(scop, withDfg, computeDeps, os);
+        polyhedral::dumpPolyhedralScopHuman(scop, withDfg, computeDeps,
+                                            dumpDataflowGraph, os);
     };
 
     if (dumpFile.empty()) {
@@ -83,10 +87,10 @@ struct DumpPolyhedralInfo
 
 std::unique_ptr<Pass> streamhls::createDumpPolyhedralInfoPass(
     std::string dumpFile, std::string format, std::string stageName,
-    bool withDfg, bool computeDeps, std::string sourceKind,
-    std::string prepPipeline, unsigned prepPassCount,
+    bool withDfg, bool computeDeps, bool dumpDataflowGraph,
+    std::string sourceKind, std::string prepPipeline, unsigned prepPassCount,
     std::string validationMode) {
   return std::make_unique<DumpPolyhedralInfo>(
-      dumpFile, format, stageName, withDfg, computeDeps, sourceKind,
-      prepPipeline, prepPassCount, validationMode);
+      dumpFile, format, stageName, withDfg, computeDeps, dumpDataflowGraph,
+      sourceKind, prepPipeline, prepPassCount, validationMode);
 }

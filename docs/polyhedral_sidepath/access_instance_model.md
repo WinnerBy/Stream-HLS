@@ -38,3 +38,4 @@ Human/json `coverage:` section reports instance conversion metrics.
 ## Boundaries
 
 Round 6: coverage-aware dependence diagnostics (`compute-deps`). Default pipeline / HLS C unchanged.
+Round 7: PDFG diagnostics consume the same access instances (`dump-dataflow-graph`).

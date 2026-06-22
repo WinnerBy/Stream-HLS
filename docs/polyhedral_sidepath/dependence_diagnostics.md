@@ -23,6 +23,9 @@ dependences:
 
 JSON dump mirrors the same structure under `"dependences"`.
 
+Round 7 `polyhedral_dataflow_graph` consumes RAW/WAR diagnostics as edge
+metadata when `dump-dataflow-graph=true`.
+
 ## Implementation
 
 | File | Role |
