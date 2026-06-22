@@ -3,6 +3,7 @@
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
@@ -592,6 +593,9 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   ctx.buildUnionMaps();
   if (options.dumpDataflowGraph || options.dumpPartitionOpportunities ||
       options.dumpHlsPrepPlan) {
+    buildAccessFootprints(ctx.scop, ctx.islCtx);
+    buildFootprintOverlaps(ctx.scop);
+    computeFootprintDiagnostics(ctx.scop);
     ctx.scop.dataflowGraph = buildPolyhedralDataflowGraph(ctx.scop);
     ctx.scop.reductions =
         detectPolyhedralReductions(ctx.scop, ctx.scop.dataflowGraph);

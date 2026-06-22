@@ -3,6 +3,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
@@ -111,10 +112,15 @@ struct EdgeAttributionResult {
 
 struct WawHazardSummary {
   llvm::DenseMap<unsigned, llvm::SmallVector<unsigned, 4>> writersByMemref;
+  llvm::DenseSet<unsigned> suppressedMemrefIds;
   unsigned hazardCandidateCount = 0;
   unsigned multiWriterMemrefCount = 0;
+  unsigned suppressedByDisjointFootprintCount = 0;
+  unsigned keptByOverlapFootprintCount = 0;
 
   bool hasUnresolvedHazard(unsigned memrefId) const {
+    if (suppressedMemrefIds.contains(memrefId))
+      return false;
     auto it = writersByMemref.find(memrefId);
     return it != writersByMemref.end() && it->second.size() > 1;
   }
@@ -428,16 +434,28 @@ static bool edgeHasSameIterationDistance(const PolyhedralDataflowEdge &edge) {
 }
 
 static WawHazardSummary buildWawHazardSummary(
-    const PolyhedralDataflowGraph &graph) {
+    const PolyhedralDataflowGraph &graph, const PolyhedralScop &scop) {
   WawHazardSummary summary;
   for (const PolyhedralDataflowNode &node : graph.nodes) {
     for (unsigned memrefId : node.writeMemrefIds)
       appendUnique(summary.writersByMemref[memrefId], node.nodeId);
   }
+  for (const PolyhedralMemrefWawHazardRefinement &refinement :
+       scop.footprintDiagnostics.wawRefinements) {
+    if (refinement.status ==
+        PolyhedralMemrefWawHazardStatus::SuppressedByDisjointFootprints)
+      summary.suppressedMemrefIds.insert(refinement.memrefId);
+  }
+  summary.suppressedByDisjointFootprintCount =
+      scop.footprintDiagnostics.wawHazardSuppressedByDisjointFootprintCount;
+  summary.keptByOverlapFootprintCount =
+      scop.footprintDiagnostics.wawHazardKeptByOverlapFootprintCount;
+
   for (const auto &entry : summary.writersByMemref) {
     if (entry.second.size() > 1) {
       ++summary.multiWriterMemrefCount;
-      summary.hazardCandidateCount += entry.second.size();
+      if (!summary.suppressedMemrefIds.contains(entry.first))
+        summary.hazardCandidateCount += entry.second.size();
     }
   }
   return summary;
@@ -485,8 +503,17 @@ static std::string buildStreamabilityReason(
       return "maybe-streamable: ambiguous memref attribution";
     if (edge.hasGuard)
       return "maybe-streamable: exact RAW but guarded access requires predicate-aware FIFO";
-    if (edge.requiresBroadcast)
+    if (edge.requiresBroadcast) {
+      if (edge.fanoutFootprintClass == "broadcast_candidate")
+        return "maybe-streamable: equal read footprints suggest broadcast_candidate";
+      if (edge.fanoutFootprintClass == "partitioned_read_candidate")
+        return "maybe-streamable: disjoint read footprints suggest partitioned_read_candidate";
+      if (edge.fanoutFootprintClass == "fanout_maybe")
+        return "maybe-streamable: overlapping read footprints; fanout_maybe";
+      if (edge.fanoutFootprintClass == "unknown")
+        return "maybe-streamable: read footprint overlap unknown; fanout_maybe conservative";
       return "maybe-streamable: fanout/broadcast memory reuse candidate";
+    }
     if (src && src->isReductionCandidate)
       return "maybe-streamable: reduction candidate on producer/consumer path";
     if (edge.distanceKind == PolyhedralDistanceKind::Unknown &&
@@ -676,12 +703,23 @@ computeEdgeDistance(const PolyhedralDataflowEdge &edge,
   return computeDependenceDistanceVector(edge.relationText);
 }
 
+static void applyFanoutFootprintRefinement(PolyhedralDataflowEdge &edge,
+                                           const PolyhedralScop &scop) {
+  if (edge.memrefId < 0 || edge.consumerCount <= 1)
+    return;
+  PolyhedralMemrefFanoutFootprintKind kind =
+      lookupMemrefFanoutFootprintKind(scop, static_cast<unsigned>(edge.memrefId));
+  edge.fanoutFootprintClass = stringifyMemrefFanoutFootprintKind(kind);
+}
+
 static void finalizeEdge(PolyhedralDataflowEdge &edge,
                          const PolyhedralScop &scop,
                          const PolyhedralDataflowGraph &graph,
                          const WawHazardSummary &hazards) {
   PolyhedralDistanceVector distance = computeEdgeDistance(edge, scop);
   applyDistanceToEdge(edge, distance);
+
+  applyFanoutFootprintRefinement(edge, scop);
 
   if (edgeHasWawHazard(edge, hazards))
     edge.hasUnsupported = true;
@@ -889,10 +927,23 @@ static void addMemoryReuseEdges(PolyhedralDataflowGraph &graph,
 }
 
 static void recordWawHazardWarnings(PolyhedralDataflowGraph &graph,
-                                      const WawHazardSummary &hazards) {
+                                      const WawHazardSummary &hazards,
+                                      const PolyhedralScop &scop) {
   for (const auto &entry : hazards.writersByMemref) {
     if (entry.second.size() <= 1)
       continue;
+    if (hazards.suppressedMemrefIds.contains(entry.first)) {
+      for (const PolyhedralMemrefWawHazardRefinement &refinement :
+           scop.footprintDiagnostics.wawRefinements) {
+        if (refinement.memrefId == entry.first) {
+          graph.warnings.push_back(
+              "waw-hazard-suppressed: memref M" +
+              std::to_string(entry.first) + " " + refinement.reason);
+          break;
+        }
+      }
+      continue;
+    }
     graph.warnings.push_back(
         "waw-hazard-candidate: memref M" + std::to_string(entry.first) +
         " writer_nodes=" + std::to_string(entry.second.size()));
@@ -908,6 +959,11 @@ static void computeFeatures(PolyhedralDataflowGraph &graph,
   features.memrefCount = scop.memrefs.size();
   features.wawHazardCandidateCount = hazards.hazardCandidateCount;
   features.multiWriterMemrefCount = hazards.multiWriterMemrefCount;
+  features.wawHazardSuppressedByDisjointFootprintCount =
+      hazards.suppressedByDisjointFootprintCount;
+  features.wawHazardKeptByOverlapFootprintCount =
+      hazards.keptByOverlapFootprintCount;
+  applyFootprintFeatures(features, scop);
   features.coverageComplete = scop.coverage.skippedInstances == 0 &&
                               scop.islUnionSkipped == 0;
 
@@ -1026,7 +1082,7 @@ PolyhedralStreamability
 mlir::streamhls::polyhedral::classifyStreamability(
     const PolyhedralDataflowEdge &edge, const PolyhedralScop &scop,
     const PolyhedralDataflowGraph &graph) {
-  WawHazardSummary hazards = buildWawHazardSummary(graph);
+  WawHazardSummary hazards = buildWawHazardSummary(graph, scop);
 
   if (!isAvailableText(scop.islScheduleUnionMapText) ||
       scop.islUnionScheduleEntries == 0)
@@ -1131,8 +1187,8 @@ mlir::streamhls::polyhedral::buildPolyhedralDataflowGraph(
     graph.nodes.push_back(std::move(node));
   }
 
-  WawHazardSummary hazards = buildWawHazardSummary(graph);
-  recordWawHazardWarnings(graph, hazards);
+  WawHazardSummary hazards = buildWawHazardSummary(graph, scop);
+  recordWawHazardWarnings(graph, hazards, scop);
 
   if (!scop.dependences.enabled) {
     graph.warnings.push_back(

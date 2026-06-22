@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
@@ -244,6 +245,77 @@ static void printDependenceFactsJson(llvm::ArrayRef<PolyhedralDependenceFact> fa
   os << "  ],\n";
 }
 
+static void printAccessFootprintsHuman(
+    const PolyhedralScop &scop, llvm::raw_ostream &os) {
+  os << "  access_footprints:\n";
+  if (scop.accessFootprints.empty()) {
+    os << "    <none>\n";
+    return;
+  }
+  for (const PolyhedralAccessFootprint &fp : scop.accessFootprints) {
+    os << "    - id: " << fp.footprintId << "\n";
+    os << "      access_instance: " << fp.accessInstanceId << "\n";
+    os << "      stmt: " << fp.stmtId << "\n";
+    os << "      memref: M" << fp.memrefId << "\n";
+    os << "      kind: " << stringifyFootprintKind(fp.kind) << "\n";
+    os << "      status: " << stringifyFootprintStatus(fp.status) << "\n";
+    os << "      set: " << fp.footprintText << "\n";
+    os << "      reason: " << fp.reason << "\n";
+  }
+
+  os << "  footprint_overlaps:\n";
+  if (scop.footprintOverlaps.empty()) {
+    os << "    <none>\n";
+    return;
+  }
+  for (const PolyhedralFootprintOverlap &overlap : scop.footprintOverlaps) {
+    os << "    - id: " << overlap.overlapId << "\n";
+    os << "      memref: M" << overlap.memrefId << "\n";
+    os << "      lhs: " << overlap.lhsFootprintId << "\n";
+    os << "      rhs: " << overlap.rhsFootprintId << "\n";
+    os << "      kind: " << stringifyFootprintOverlapKind(overlap.kind) << "\n";
+    os << "      reason: " << overlap.reason << "\n";
+  }
+}
+
+static void printAccessFootprintsJson(const PolyhedralScop &scop,
+                                      llvm::raw_ostream &os) {
+  os << "  \"access_footprints\": [\n";
+  for (auto pair : llvm::enumerate(scop.accessFootprints)) {
+    const PolyhedralAccessFootprint &fp = pair.value();
+    os << "    {\"id\": " << fp.footprintId << ", \"access_instance\": "
+       << fp.accessInstanceId << ", \"stmt\": " << fp.stmtId
+       << ", \"memref\": " << fp.memrefId << ", \"kind\": ";
+    printJsonString(stringifyFootprintKind(fp.kind), os);
+    os << ", \"status\": ";
+    printJsonString(stringifyFootprintStatus(fp.status), os);
+    os << ", \"set\": ";
+    printJsonString(fp.footprintText, os);
+    os << ", \"reason\": ";
+    printJsonString(fp.reason, os);
+    os << "}";
+    if (pair.index() + 1 != scop.accessFootprints.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "  ],\n";
+  os << "  \"footprint_overlaps\": [\n";
+  for (auto pair : llvm::enumerate(scop.footprintOverlaps)) {
+    const PolyhedralFootprintOverlap &overlap = pair.value();
+    os << "    {\"id\": " << overlap.overlapId << ", \"memref\": "
+       << overlap.memrefId << ", \"lhs\": " << overlap.lhsFootprintId
+       << ", \"rhs\": " << overlap.rhsFootprintId << ", \"kind\": ";
+    printJsonString(stringifyFootprintOverlapKind(overlap.kind), os);
+    os << ", \"reason\": ";
+    printJsonString(overlap.reason, os);
+    os << "}";
+    if (pair.index() + 1 != scop.footprintOverlaps.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "  ],\n";
+}
+
 static void printDependencesHuman(const PolyhedralDependenceDiagnostics &deps,
                                   bool computeDeps, llvm::raw_ostream &os) {
   os << "  dependences:\n";
@@ -423,6 +495,9 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
     os << "        consumer_count: " << edge.consumerCount << "\n";
     os << "        requires_broadcast: "
        << (edge.requiresBroadcast ? "true" : "false") << "\n";
+    if (!edge.fanoutFootprintClass.empty())
+      os << "        fanout_footprint_class: " << edge.fanoutFootprintClass
+         << "\n";
   }
 
   const PolyhedralDataflowFeatures &features = graph.features;
@@ -582,7 +657,12 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
     os << "}, \"producer_count\": " << edge.producerCount
        << ", \"consumer_count\": " << edge.consumerCount
        << ", \"requires_broadcast\": "
-       << (edge.requiresBroadcast ? "true" : "false") << "}";
+       << (edge.requiresBroadcast ? "true" : "false");
+    if (!edge.fanoutFootprintClass.empty()) {
+      os << ", \"fanout_footprint_class\": ";
+      printJsonString(edge.fanoutFootprintClass, os);
+    }
+    os << "}";
     if (pair.index() + 1 != graph.edges.size())
       os << ",";
     os << "\n";
@@ -963,6 +1043,17 @@ static void printDseFeaturesJson(const PolyhedralDseFeatures &features,
      << features.completeConstantDistanceEdgeCount
      << ",\n    \"unknown_distance_edge_count\": "
      << features.unknownDistanceEdgeCount
+     << ",\n    \"footprint_count\": " << features.footprintCount
+     << ",\n    \"write_footprint_disjoint_pair_count\": "
+     << features.writeFootprintDisjointPairCount
+     << ",\n    \"write_footprint_overlap_pair_count\": "
+     << features.writeFootprintOverlapPairCount
+     << ",\n    \"waw_hazard_suppressed_by_disjoint_footprint_count\": "
+     << features.wawHazardSuppressedByDisjointFootprintCount
+     << ",\n    \"equal_read_footprint_broadcast_count\": "
+     << features.equalReadFootprintBroadcastCount
+     << ",\n    \"disjoint_read_footprint_partition_candidate_count\": "
+     << features.disjointReadFootprintPartitionCandidateCount
      << ",\n    \"partition_opportunity_counts\": {"
      << "\"split_producer_consumer\": " << parts.splitProducerConsumer
      << ", \"keep_fused\": " << parts.keepFused
@@ -1203,6 +1294,13 @@ static void printSidepathSummaryBlocks(const PolyhedralScop &scop,
      << pdfg.ambiguousAttributedEdgeCount
      << ",\n    \"unattributed_edge_count\": " << pdfg.unattributedEdgeCount
      << ",\n    \"fanout_edge_count\": " << pdfg.fanoutEdgeCount
+     << ",\n    \"footprint_count\": " << pdfg.footprintCount
+     << ",\n    \"write_footprint_disjoint_pair_count\": "
+     << pdfg.writeFootprintDisjointPairCount
+     << ",\n    \"waw_hazard_suppressed_by_disjoint_footprint_count\": "
+     << pdfg.wawHazardSuppressedByDisjointFootprintCount
+     << ",\n    \"equal_read_footprint_broadcast_count\": "
+     << pdfg.equalReadFootprintBroadcastCount
      << ",\n    \"coverage_complete\": "
      << (pdfg.coverageComplete ? "true" : "false") << "\n  },\n";
 
@@ -1379,6 +1477,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   printDependencesHuman(scop.dependences, computeDeps, os);
   if (computeDeps)
     printDependenceFactsHuman(scop.dependenceFacts, os);
+  printAccessFootprintsHuman(scop, os);
   printDataflowGraphHuman(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsHuman(scop.reductions, dumpDataflowGraph, os);
   printPartitionOpportunitiesHuman(scop.partitionOpportunities,
@@ -1571,6 +1670,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   printDependencesJson(scop.dependences, computeDeps, os);
   if (computeDeps)
     printDependenceFactsJson(scop.dependenceFacts, os);
+  printAccessFootprintsJson(scop, os);
   printDataflowGraphJson(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsJson(scop.reductions, dumpDataflowGraph, os);
   printPartitionOpportunitiesJson(scop.partitionOpportunities,

@@ -88,6 +88,12 @@ struct PolyhedralDseFeatures {
   unsigned textFallbackDistanceEdgeCount = 0;
   unsigned completeConstantDistanceEdgeCount = 0;
   unsigned unknownDistanceEdgeCount = 0;
+  unsigned footprintCount = 0;
+  unsigned writeFootprintDisjointPairCount = 0;
+  unsigned writeFootprintOverlapPairCount = 0;
+  unsigned wawHazardSuppressedByDisjointFootprintCount = 0;
+  unsigned equalReadFootprintBroadcastCount = 0;
+  unsigned disjointReadFootprintPartitionCandidateCount = 0;
   PolyhedralPartitionOpportunityCounts partitionOpportunities;
   llvm::StringMap<unsigned> unsupportedReasonHistogram;
 };

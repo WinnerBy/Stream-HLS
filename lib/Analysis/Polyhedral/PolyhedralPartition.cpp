@@ -1,5 +1,6 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 
+#include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
@@ -51,16 +52,13 @@ static void appendUnique(llvm::SmallVectorImpl<unsigned> &values,
     values.push_back(value);
 }
 
-static bool memrefHasWawHazard(const PolyhedralDataflowGraph &pdfg,
+static bool memrefHasWawHazard(const PolyhedralScop &scop,
+                               const PolyhedralDataflowGraph &pdfg,
                                int memrefId) {
   if (memrefId < 0)
     return false;
-  unsigned count = 0;
-  for (const PolyhedralDataflowNode &node : pdfg.nodes) {
-    if (llvm::is_contained(node.writeMemrefIds, static_cast<unsigned>(memrefId)))
-      ++count;
-  }
-  return count > 1;
+  return memrefHasFootprintRefinedWawHazard(
+      scop, pdfg, static_cast<unsigned>(memrefId));
 }
 
 static bool edgeDependsOnExperimentalWar(const PolyhedralDataflowEdge &edge) {
@@ -149,7 +147,9 @@ mlir::streamhls::polyhedral::detectPolyhedralPartitionOpportunities(
                           pdfg.features.coverageComplete;
 
   for (const PolyhedralDataflowEdge &edge : pdfg.edges) {
-    bool wawHazard = edge.memrefId >= 0 && memrefHasWawHazard(pdfg, edge.memrefId);
+    bool wawHazard =
+        edge.memrefId >= 0 &&
+        memrefHasWawHazard(scop, pdfg, edge.memrefId);
     bool experimentalWar = edgeDependsOnExperimentalWar(edge);
     bool blockedUnsupported = edge.hasUnsupported || edge.hasGuard;
 
@@ -237,15 +237,22 @@ mlir::streamhls::polyhedral::detectPolyhedralPartitionOpportunities(
 
     if (edge.kind == PolyhedralDataflowEdgeKind::MemoryReuse &&
         edge.requiresBroadcast) {
+      std::string fanoutReason =
+          "fanout/broadcast memory reuse across multiple consumers";
+      std::string fanoutEvidence =
+          "edge=" + std::to_string(edge.edgeId) +
+          " producer_count=" + std::to_string(edge.producerCount) +
+          " consumer_count=" + std::to_string(edge.consumerCount);
+      if (!edge.fanoutFootprintClass.empty()) {
+        fanoutReason += "; footprint=" + edge.fanoutFootprintClass;
+        fanoutEvidence += " footprint_class=" + edge.fanoutFootprintClass;
+      }
       PolyhedralPartitionOpportunity opp = makeOpportunity(
           nextId++, PolyhedralPartitionRecommendation::BroadcastFanout,
           edge.memrefId >= 0 ? PolyhedralPartitionConfidence::Medium
                              : PolyhedralPartitionConfidence::Low,
-          "fanout/broadcast memory reuse across multiple consumers",
-          "edge=" + std::to_string(edge.edgeId) +
-              " producer_count=" + std::to_string(edge.producerCount) +
-              " consumer_count=" + std::to_string(edge.consumerCount),
-          coverageComplete, wawHazard, blockedUnsupported, experimentalWar);
+          fanoutReason, fanoutEvidence, coverageComplete, wawHazard,
+          blockedUnsupported, experimentalWar);
       appendUnique(opp.nodeIds, edge.srcNodeId);
       appendUnique(opp.nodeIds, edge.dstNodeId);
       appendUnique(opp.edgeIds, edge.edgeId);
@@ -368,6 +375,7 @@ PolyhedralDseFeatures mlir::streamhls::polyhedral::computePolyhedralDseFeatures(
     features.unknownDistanceEdgeCount = pdfg.unknownDistanceEdgeCount;
     for (const auto &entry : pdfg.unsupportedReasonHistogram)
       features.unsupportedReasonHistogram[entry.first()] = entry.second;
+    applyFootprintDseFeatures(features, scop);
   }
 
   for (const auto &entry : scop.coverage.unsupportedReasonHistogram) {

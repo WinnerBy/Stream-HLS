@@ -19,6 +19,11 @@ SYNTHETIC_KERNELS=(
   distance_constant_offset
   distance_2d_constant
   distance_unknown
+  disjoint_writes
+  overlapping_writes
+  broadcast_equal_reads
+  partitioned_reads
+  footprint_unknown
   shared
   waw_two_writes
   war_read_write

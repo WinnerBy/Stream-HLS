@@ -112,6 +112,7 @@ struct PolyhedralDataflowEdge {
 
   PolyhedralFifoCandidate fifoCandidate = PolyhedralFifoCandidate::Unknown;
   std::string fifoReason;
+  std::string fanoutFootprintClass;
 };
 
 struct PolyhedralDataflowFeatures {
@@ -155,6 +156,18 @@ struct PolyhedralDataflowFeatures {
   unsigned textFallbackDistanceEdgeCount = 0;
   unsigned completeConstantDistanceEdgeCount = 0;
   unsigned unknownDistanceEdgeCount = 0;
+  unsigned footprintCount = 0;
+  unsigned unavailableFootprintCount = 0;
+  unsigned writeFootprintPairCount = 0;
+  unsigned writeFootprintDisjointPairCount = 0;
+  unsigned writeFootprintOverlapPairCount = 0;
+  unsigned writeFootprintUnknownPairCount = 0;
+  unsigned wawHazardSuppressedByDisjointFootprintCount = 0;
+  unsigned wawHazardKeptByOverlapFootprintCount = 0;
+  unsigned equalReadFootprintBroadcastCount = 0;
+  unsigned disjointReadFootprintPartitionCandidateCount = 0;
+  unsigned overlapReadFootprintFanoutCount = 0;
+  unsigned unknownReadFootprintFanoutCount = 0;
   llvm::StringMap<unsigned> unsupportedReasonHistogram;
 };
 

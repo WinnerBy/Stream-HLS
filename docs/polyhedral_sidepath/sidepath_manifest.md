@@ -198,17 +198,18 @@ analysis_docs/41_structured_isl_dependence_edges.md
 
 Structured ISL dependence facts into PDFG. Default pipeline and HLS C unchanged.
 
-## Added/Updated Round 15
+## Added/Updated Round 16
 
 ```text
-include/streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h
-lib/Analysis/Polyhedral/PolyhedralDependenceFact.cpp
-PolyhedralScop: dependenceFacts vector (OwnedIslMap)
-PolyhedralDataflowGraph: dependenceFactId, facts-based edge build
-PolyhedralDependenceDistance: computeDependenceDistanceFromMap
-PolyhedralDump: dependence_facts section, dependence_fact_id on edges
-docs/polyhedral_sidepath/structured_isl_dependence_edges.md
-analysis_docs/41_structured_isl_dependence_edges.md
+include/streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h
+lib/Analysis/Polyhedral/PolyhedralAccessFootprint.cpp
+PolyhedralScop: accessFootprints, footprintOverlaps, footprintDiagnostics
+PolyhedralDataflowGraph: WAW/fanout footprint refinement, feature counters
+PolyhedralDump: access_footprints, footprint_overlaps JSON sections
+test/polyhedral_synthetic: disjoint_writes, overlapping_writes,
+  broadcast_equal_reads, partitioned_reads, footprint_unknown
+docs/polyhedral_sidepath/access_footprint_and_overlap_diagnostics.md
+analysis_docs/42_access_footprint_and_overlap_diagnostics.md
 ```
 
-Structured ISL dependence facts into PDFG. Default pipeline and HLS C unchanged.
+ISL access footprint and overlap diagnostics. Default pipeline and HLS C unchanged.

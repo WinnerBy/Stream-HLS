@@ -3,6 +3,7 @@
 
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralCoverage.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
@@ -43,6 +44,9 @@ struct PolyhedralScop {
   PolyhedralCoverage coverage;
   PolyhedralDependenceDiagnostics dependences;
   llvm::SmallVector<PolyhedralDependenceFact, 16> dependenceFacts;
+  llvm::SmallVector<PolyhedralAccessFootprint, 16> accessFootprints;
+  llvm::SmallVector<PolyhedralFootprintOverlap, 32> footprintOverlaps;
+  PolyhedralFootprintDiagnostics footprintDiagnostics;
   PolyhedralDataflowGraph dataflowGraph;
   llvm::SmallVector<PolyhedralReductionCandidate, 8> reductions;
   llvm::SmallVector<PolyhedralPartitionOpportunity, 16> partitionOpportunities;

@@ -33,6 +33,7 @@ Files:
 | `polyhedral_core_audit.md` | core audit + ISL/gap analysis (Round 13) |
 | `isl_backed_dependence_distance.md` | ISL distance extraction (Round 14) |
 | `structured_isl_dependence_edges.md` | structured ISL dependence facts (Round 15) |
+| `access_footprint_and_overlap_diagnostics.md` | ISL footprint/overlap + WAW/fanout refinement (Round 16) |
 | `regression_baseline.md` | sidepath regression summary expectations |
 | `validation_pipeline.md` | input-linalg → affine prep + dump commands |
 | `sidepath_manifest.md` | `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md` |

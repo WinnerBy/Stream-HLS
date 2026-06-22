@@ -3,6 +3,7 @@
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h"
@@ -231,14 +232,13 @@ static bool nodeHasWarOnMemref(const PolyhedralDataflowGraph &pdfg,
   return false;
 }
 
-static bool memrefHasWawHazard(const PolyhedralDataflowGraph &pdfg,
+static bool memrefHasWawHazard(const PolyhedralScop &scop,
+                               const PolyhedralDataflowGraph &pdfg,
                                int memrefId) {
-  llvm::DenseMap<unsigned, llvm::SmallVector<unsigned, 4>> writers;
-  for (const PolyhedralDataflowNode &node : pdfg.nodes) {
-    if (llvm::is_contained(node.writeMemrefIds, static_cast<unsigned>(memrefId)))
-      appendUnique(writers[memrefId], node.nodeId);
-  }
-  return writers[memrefId].size() > 1;
+  if (memrefId < 0)
+    return false;
+  return memrefHasFootprintRefinedWawHazard(
+      scop, pdfg, static_cast<unsigned>(memrefId));
 }
 
 static bool isInitLikeStmt(const PolyhedralScop &scop, unsigned stmtId,
@@ -418,7 +418,8 @@ buildCandidate(unsigned reductionId, const PolyhedralScop &scop,
 
   candidate.hasGuardedFinalWrite =
       hasGuardedWrite(scop, candidate.writeAccessInstanceIds);
-  candidate.hasWawHazard = memrefHasWawHazard(pdfg, candidate.memrefId);
+  candidate.hasWawHazard =
+      memrefHasWawHazard(scop, pdfg, candidate.memrefId);
   candidate.hasWarHazard =
       nodeHasWarOnMemref(pdfg, nodeId, candidate.memrefId);
 
