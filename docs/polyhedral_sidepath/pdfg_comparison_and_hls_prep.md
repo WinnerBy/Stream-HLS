@@ -41,6 +41,9 @@ lib/Analysis/PrintDataflowGraph.cpp
 include/streamhls/Transforms/Passes.td
 ```
 
+Note: `PrintDataflowGraph` constructs the legacy `DFG`, not the older
+fusion-oriented `DataflowGraph` and not the polyhedral PDFG.
+
 ## Reviewed codo Paths
 
 ```text
@@ -55,5 +58,10 @@ codo/lib/Transforms/Loop/LoopLevelDSE.cpp
 codo/lib/Transforms/Hardware/ArrayPartition.cpp
 codo/lib/Transforms/Passes.cpp
 ```
+
+Note: codo's affine dataflow, balance, schedule, and standalone array-partition
+passes are useful references, but several are partially disabled or bypassed in
+the current pipelines. Active partitioning is mostly early linalg/task outlining
+plus later legalization/DSE.
 
 Default pipeline and HLS C emit unchanged.
