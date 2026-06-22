@@ -27,8 +27,33 @@ enum class PolyhedralStreamability {
   Unknown,
 };
 
+enum class PolyhedralEdgeAttributionStatus {
+  Exact,
+  Ambiguous,
+  Unattributed,
+  NotApplicable,
+};
+
+enum class PolyhedralDistanceKind {
+  SameIteration,
+  Constant,
+  Symbolic,
+  Unknown,
+  Unavailable,
+};
+
+enum class PolyhedralFifoCandidate {
+  Yes,
+  Maybe,
+  No,
+  Unknown,
+};
+
 const char *stringifyDataflowEdgeKind(PolyhedralDataflowEdgeKind kind);
 const char *stringifyStreamability(PolyhedralStreamability streamability);
+const char *stringifyEdgeAttributionStatus(PolyhedralEdgeAttributionStatus status);
+const char *stringifyDistanceKind(PolyhedralDistanceKind kind);
+const char *stringifyFifoCandidate(PolyhedralFifoCandidate candidate);
 
 struct PolyhedralDataflowNode {
   unsigned nodeId = 0;
@@ -62,6 +87,20 @@ struct PolyhedralDataflowEdge {
   bool hasGuard = false;
   bool hasUnsupported = false;
   std::string estimatedFifoDepth = "unknown";
+
+  llvm::SmallVector<unsigned, 4> attributedMemrefIds;
+  llvm::SmallVector<unsigned, 8> producerAccessInstanceIds;
+  llvm::SmallVector<unsigned, 8> consumerAccessInstanceIds;
+  PolyhedralEdgeAttributionStatus attributionStatus =
+      PolyhedralEdgeAttributionStatus::Unattributed;
+  std::string attributionReason;
+
+  PolyhedralDistanceKind distanceKind = PolyhedralDistanceKind::Unknown;
+  std::string distanceSummary;
+  std::string scheduleDeltaSummary;
+
+  PolyhedralFifoCandidate fifoCandidate = PolyhedralFifoCandidate::Unknown;
+  std::string fifoReason;
 };
 
 struct PolyhedralDataflowFeatures {
@@ -75,6 +114,14 @@ struct PolyhedralDataflowFeatures {
   unsigned maybeStreamableEdgeCount = 0;
   unsigned nonStreamableEdgeCount = 0;
   unsigned unknownStreamabilityEdgeCount = 0;
+  unsigned exactAttributedEdgeCount = 0;
+  unsigned ambiguousAttributedEdgeCount = 0;
+  unsigned unattributedEdgeCount = 0;
+  unsigned fifoCandidateCount = 0;
+  unsigned maybeFifoCandidateCount = 0;
+  unsigned nonFifoCandidateCount = 0;
+  unsigned wawHazardCandidateCount = 0;
+  unsigned multiWriterMemrefCount = 0;
   unsigned memrefCount = 0;
   unsigned inputMemrefCount = 0;
   unsigned outputMemrefCount = 0;
@@ -99,7 +146,8 @@ struct PolyhedralDataflowGraph {
 
 PolyhedralStreamability
 classifyStreamability(const PolyhedralDataflowEdge &edge,
-                      const PolyhedralScop &scop);
+                      const PolyhedralScop &scop,
+                      const PolyhedralDataflowGraph &graph);
 
 PolyhedralDataflowGraph
 buildPolyhedralDataflowGraph(const PolyhedralScop &scop);

@@ -1,0 +1,59 @@
+# PDFG Edge Attribution and FIFO Estimates (Repo Summary)
+
+Source: workspace `analysis_docs/34_pdfg_edge_attribution_and_fifo_estimates.md`
+
+## Enable
+
+Same as PDFG Round 7:
+
+```text
+-streamhls-dump-polyhedral-info='compute-deps=true dump-dataflow-graph=true'
+```
+
+## New Edge Fields
+
+```text
+attribution:
+  status: exact | ambiguous | unattributed | not_applicable
+  memrefs: [...]
+  producer_access_instances: [...]
+  consumer_access_instances: [...]
+  reason: ...
+
+distance:
+  kind: same_iteration | constant | symbolic | unknown | unavailable
+  summary: ...
+  schedule_delta: ...
+
+fifo:
+  candidate: yes | maybe | no | unknown
+  estimated_depth: ...
+  reason: ...
+```
+
+## Attribution Rules
+
+- RAW: src write instances ∩ dst read instances by memref.
+- WAR: src read instances ∩ dst write instances (experimental).
+- Memory reuse: `not_applicable`.
+
+## WAW
+
+- Full WAW ISL flow remains deferred (hang avoidance).
+- Multi-writer memref hazard candidates recorded in warnings/features.
+- `computeWawDependenceAlternative`: stub only.
+
+## New Feature Counts
+
+```text
+exact_attributed_edge_count
+ambiguous_attributed_edge_count
+unattributed_edge_count
+fifo_candidate_count
+maybe_fifo_candidate_count
+non_fifo_candidate_count
+waw_hazard_candidate_count
+multi_writer_memref_count
+```
+
+Default pipeline and HLS C emit unchanged.

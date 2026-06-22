@@ -34,6 +34,16 @@ docs/polyhedral_sidepath/polyhedral_dataflow_graph.md
 analysis_docs/33_polyhedral_dataflow_graph_and_streamability.md
 ```
 
+## Added/Updated Round 8
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h (attribution/distance/fifo enums)
+lib/Analysis/Polyhedral/PolyhedralDataflowGraph.cpp (RAW/WAR attribution, distance, FIFO, WAW hazard)
+lib/Analysis/Polyhedral/PolyhedralDump.cpp (extended edge/features dump)
+docs/polyhedral_sidepath/pdfg_edge_attribution.md
+analysis_docs/34_pdfg_edge_attribution_and_fifo_estimates.md
+```
+
 ## Added/Updated Round 5
 
 ```text

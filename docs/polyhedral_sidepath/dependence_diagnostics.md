@@ -26,6 +26,9 @@ JSON dump mirrors the same structure under `"dependences"`.
 Round 7 `polyhedral_dataflow_graph` consumes RAW/WAR diagnostics as edge
 metadata when `dump-dataflow-graph=true`.
 
+Round 8 uses dependence relation text for distance summary and pairs access
+instances for edge memref attribution (see `pdfg_edge_attribution.md`).
+
 ## Implementation
 
 | File | Role |

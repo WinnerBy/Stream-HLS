@@ -281,16 +281,35 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
                               : "unknown")
        << "\n";
     os << "        kind: " << stringifyDataflowEdgeKind(edge.kind) << "\n";
-    os << "        streamability: "
-       << stringifyStreamability(edge.streamability) << "\n";
-    os << "        reason: " << edge.streamabilityReason << "\n";
     os << "        relation: " << edge.relationText << "\n";
     os << "        completeness: " << edge.completeness << "\n";
+    os << "        attribution:\n";
+    os << "          status: "
+       << stringifyEdgeAttributionStatus(edge.attributionStatus) << "\n";
+    os << "          memrefs:";
+    printUnsignedList(edge.attributedMemrefIds, os);
+    os << "\n          producer_access_instances:";
+    printUnsignedList(edge.producerAccessInstanceIds, os);
+    os << "\n          consumer_access_instances:";
+    printUnsignedList(edge.consumerAccessInstanceIds, os);
+    os << "\n          reason: " << edge.attributionReason << "\n";
+    os << "        distance:\n";
+    os << "          kind: " << stringifyDistanceKind(edge.distanceKind) << "\n";
+    os << "          summary: " << edge.distanceSummary << "\n";
+    os << "          schedule_delta: " << edge.scheduleDeltaSummary << "\n";
+    os << "        streamability:\n";
+    os << "          classification: "
+       << stringifyStreamability(edge.streamability) << "\n";
+    os << "          reason: " << edge.streamabilityReason << "\n";
+    os << "        fifo:\n";
+    os << "          candidate: " << stringifyFifoCandidate(edge.fifoCandidate)
+       << "\n";
+    os << "          estimated_depth: " << edge.estimatedFifoDepth << "\n";
+    os << "          reason: " << edge.fifoReason << "\n";
     os << "        producer_count: " << edge.producerCount << "\n";
     os << "        consumer_count: " << edge.consumerCount << "\n";
     os << "        requires_broadcast: "
        << (edge.requiresBroadcast ? "true" : "false") << "\n";
-    os << "        estimated_fifo_depth: " << edge.estimatedFifoDepth << "\n";
   }
 
   const PolyhedralDataflowFeatures &features = graph.features;
@@ -323,6 +342,21 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
   os << "      fanout_edge_count: " << features.fanoutEdgeCount << "\n";
   os << "      estimated_fifo_edge_count: "
      << features.estimatedFifoEdgeCount << "\n";
+  os << "      exact_attributed_edge_count: "
+     << features.exactAttributedEdgeCount << "\n";
+  os << "      ambiguous_attributed_edge_count: "
+     << features.ambiguousAttributedEdgeCount << "\n";
+  os << "      unattributed_edge_count: "
+     << features.unattributedEdgeCount << "\n";
+  os << "      fifo_candidate_count: " << features.fifoCandidateCount << "\n";
+  os << "      maybe_fifo_candidate_count: "
+     << features.maybeFifoCandidateCount << "\n";
+  os << "      non_fifo_candidate_count: "
+     << features.nonFifoCandidateCount << "\n";
+  os << "      waw_hazard_candidate_count: "
+     << features.wawHazardCandidateCount << "\n";
+  os << "      multi_writer_memref_count: "
+     << features.multiWriterMemrefCount << "\n";
   os << "      unsupported_reasons:";
   if (features.unsupportedReasonHistogram.empty())
     os << " <none>";
@@ -388,21 +422,40 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
        << ", \"src\": " << edge.srcNodeId << ", \"dst\": " << edge.dstNodeId
        << ", \"memref\": " << edge.memrefId << ", \"kind\": ";
     printJsonString(stringifyDataflowEdgeKind(edge.kind), os);
-    os << ", \"streamability\": ";
-    printJsonString(stringifyStreamability(edge.streamability), os);
-    os << ", \"reason\": ";
-    printJsonString(edge.streamabilityReason, os);
     os << ", \"relation\": ";
     printJsonString(edge.relationText, os);
     os << ", \"completeness\": ";
     printJsonString(edge.completeness, os);
-    os << ", \"producer_count\": " << edge.producerCount
+    os << ", \"attribution\": {\"status\": ";
+    printJsonString(stringifyEdgeAttributionStatus(edge.attributionStatus), os);
+    os << ", \"memrefs\": [";
+    printUnsignedListJson(edge.attributedMemrefIds, os);
+    os << "], \"producer_access_instances\": [";
+    printUnsignedListJson(edge.producerAccessInstanceIds, os);
+    os << "], \"consumer_access_instances\": [";
+    printUnsignedListJson(edge.consumerAccessInstanceIds, os);
+    os << "], \"reason\": ";
+    printJsonString(edge.attributionReason, os);
+    os << "}, \"distance\": {\"kind\": ";
+    printJsonString(stringifyDistanceKind(edge.distanceKind), os);
+    os << ", \"summary\": ";
+    printJsonString(edge.distanceSummary, os);
+    os << ", \"schedule_delta\": ";
+    printJsonString(edge.scheduleDeltaSummary, os);
+    os << "}, \"streamability\": {\"classification\": ";
+    printJsonString(stringifyStreamability(edge.streamability), os);
+    os << ", \"reason\": ";
+    printJsonString(edge.streamabilityReason, os);
+    os << "}, \"fifo\": {\"candidate\": ";
+    printJsonString(stringifyFifoCandidate(edge.fifoCandidate), os);
+    os << ", \"estimated_depth\": ";
+    printJsonString(edge.estimatedFifoDepth, os);
+    os << ", \"reason\": ";
+    printJsonString(edge.fifoReason, os);
+    os << "}, \"producer_count\": " << edge.producerCount
        << ", \"consumer_count\": " << edge.consumerCount
        << ", \"requires_broadcast\": "
-       << (edge.requiresBroadcast ? "true" : "false")
-       << ", \"estimated_fifo_depth\": ";
-    printJsonString(edge.estimatedFifoDepth, os);
-    os << "}";
+       << (edge.requiresBroadcast ? "true" : "false") << "}";
     if (pair.index() + 1 != graph.edges.size())
       os << ",";
     os << "\n";
@@ -439,6 +492,22 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
      << ",\n      \"fanout_edge_count\": " << features.fanoutEdgeCount
      << ",\n      \"estimated_fifo_edge_count\": "
      << features.estimatedFifoEdgeCount
+     << ",\n      \"exact_attributed_edge_count\": "
+     << features.exactAttributedEdgeCount
+     << ",\n      \"ambiguous_attributed_edge_count\": "
+     << features.ambiguousAttributedEdgeCount
+     << ",\n      \"unattributed_edge_count\": "
+     << features.unattributedEdgeCount
+     << ",\n      \"fifo_candidate_count\": "
+     << features.fifoCandidateCount
+     << ",\n      \"maybe_fifo_candidate_count\": "
+     << features.maybeFifoCandidateCount
+     << ",\n      \"non_fifo_candidate_count\": "
+     << features.nonFifoCandidateCount
+     << ",\n      \"waw_hazard_candidate_count\": "
+     << features.wawHazardCandidateCount
+     << ",\n      \"multi_writer_memref_count\": "
+     << features.multiWriterMemrefCount
      << ",\n      \"unsupported_reasons\": {";
   for (auto it = features.unsupportedReasonHistogram.begin();
        it != features.unsupportedReasonHistogram.end(); ++it) {
