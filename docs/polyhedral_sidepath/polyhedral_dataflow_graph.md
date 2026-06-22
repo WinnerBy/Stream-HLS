@@ -86,3 +86,6 @@ distance; see `polyhedral_core_audit.md`.
 
 Round 14: distance from ISL equality constraints (`isl_reparsed`); gates require
 ISL-backed distance for `streamable` / `fifo yes`.
+
+Round 15: PDFG edges link `dependenceFactId`; distance uses owned flow maps
+(`source=isl`). See `structured_isl_dependence_edges.md`.

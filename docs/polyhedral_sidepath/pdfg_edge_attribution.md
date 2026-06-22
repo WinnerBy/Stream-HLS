@@ -72,3 +72,6 @@ heuristic. See `polyhedral_core_audit.md`.
 
 Round 14: ISL constraint extraction (`isl_reparsed`) replaces text for most RAW
 edges; see `isl_backed_dependence_distance.md`.
+
+Round 15: structured dependence facts with owned maps; distance `source=isl`. See
+`structured_isl_dependence_edges.md`.

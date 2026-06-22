@@ -3,6 +3,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
@@ -198,6 +199,51 @@ static void printDependenceResultHuman(llvm::StringRef label,
   os << "\n";
 }
 
+static void printDependenceFactsHuman(llvm::ArrayRef<PolyhedralDependenceFact> facts,
+                                      llvm::raw_ostream &os) {
+  os << "  dependence_facts:\n";
+  if (facts.empty()) {
+    os << "    <none>\n";
+    return;
+  }
+  for (const PolyhedralDependenceFact &fact : facts) {
+    os << "    - id: " << fact.factId << "\n";
+    os << "      kind: " << stringifyDependenceKind(fact.kind) << "\n";
+    os << "      src: " << fact.srcStmtId << "\n";
+    os << "      dst: " << fact.dstStmtId << "\n";
+    os << "      completeness: "
+       << stringifyDependenceCompleteness(fact.completeness) << "\n";
+    os << "      map_status: "
+       << stringifyDependenceFactMapStatus(fact.mapStatus) << "\n";
+    os << "      provenance: " << fact.provenance << "\n";
+    os << "      relation: " << fact.relationText << "\n";
+  }
+}
+
+static void printDependenceFactsJson(llvm::ArrayRef<PolyhedralDependenceFact> facts,
+                                     llvm::raw_ostream &os) {
+  os << "  \"dependence_facts\": [\n";
+  for (auto pair : llvm::enumerate(facts)) {
+    const PolyhedralDependenceFact &fact = pair.value();
+    os << "    {\"id\": " << fact.factId << ", \"kind\": ";
+    printJsonString(stringifyDependenceKind(fact.kind), os);
+    os << ", \"src\": " << fact.srcStmtId << ", \"dst\": " << fact.dstStmtId
+       << ", \"completeness\": ";
+    printJsonString(stringifyDependenceCompleteness(fact.completeness), os);
+    os << ", \"map_status\": ";
+    printJsonString(stringifyDependenceFactMapStatus(fact.mapStatus), os);
+    os << ", \"provenance\": ";
+    printJsonString(fact.provenance, os);
+    os << ", \"relation\": ";
+    printJsonString(fact.relationText, os);
+    os << "}";
+    if (pair.index() + 1 != facts.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "  ],\n";
+}
+
 static void printDependencesHuman(const PolyhedralDependenceDiagnostics &deps,
                                   bool computeDeps, llvm::raw_ostream &os) {
   os << "  dependences:\n";
@@ -343,6 +389,7 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
   os << "    edges:\n";
   for (const PolyhedralDataflowEdge &edge : graph.edges) {
     os << "      - edge_id: " << edge.edgeId << "\n";
+    os << "        dependence_fact_id: " << edge.dependenceFactId << "\n";
     os << "        src: " << edge.srcNodeId << "\n";
     os << "        dst: " << edge.dstNodeId << "\n";
     os << "        memref: "
@@ -502,6 +549,7 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
   for (auto pair : llvm::enumerate(graph.edges)) {
     const PolyhedralDataflowEdge &edge = pair.value();
     os << "      {\"edge_id\": " << edge.edgeId
+       << ", \"dependence_fact_id\": " << edge.dependenceFactId
        << ", \"src\": " << edge.srcNodeId << ", \"dst\": " << edge.dstNodeId
        << ", \"memref\": " << edge.memrefId << ", \"kind\": ";
     printJsonString(stringifyDataflowEdgeKind(edge.kind), os);
@@ -1329,6 +1377,8 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
 
   printCoverageHuman(scop.coverage, os);
   printDependencesHuman(scop.dependences, computeDeps, os);
+  if (computeDeps)
+    printDependenceFactsHuman(scop.dependenceFacts, os);
   printDataflowGraphHuman(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsHuman(scop.reductions, dumpDataflowGraph, os);
   printPartitionOpportunitiesHuman(scop.partitionOpportunities,
@@ -1519,6 +1569,8 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   os << "],\n";
   printCoverageJson(scop.coverage, os);
   printDependencesJson(scop.dependences, computeDeps, os);
+  if (computeDeps)
+    printDependenceFactsJson(scop.dependenceFacts, os);
   printDataflowGraphJson(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsJson(scop.reductions, dumpDataflowGraph, os);
   printPartitionOpportunitiesJson(scop.partitionOpportunities,

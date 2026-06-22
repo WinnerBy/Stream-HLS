@@ -549,7 +549,9 @@ struct BuilderContext {
     mergeUnionStats(islScheduleUnion);
 
     if (options.computeFlowSmoke) {
-      scop.dependences = computeDependenceDiagnostics(scop, islCtx);
+      scop.dependenceFacts.clear();
+      scop.dependences =
+          computeDependenceDiagnostics(scop, islCtx, &scop.dependenceFacts);
       scop.flowSmokeStatus = scop.dependences.raw.status;
     }
   }

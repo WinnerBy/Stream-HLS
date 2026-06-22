@@ -5,6 +5,7 @@ add_mlir_library(MLIR_StreamHLS_Polyhedral
   PolyhedralAnalysisUtils.cpp
   PolyhedralDataflowGraph.cpp
   PolyhedralDependence.cpp
+  PolyhedralDependenceFact.cpp
   PolyhedralDependenceDistance.cpp
   PolyhedralDump.cpp
   PolyhedralIds.cpp

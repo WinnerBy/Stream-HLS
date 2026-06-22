@@ -84,3 +84,4 @@ Round 11: PDFG vs Stream-HLS/codo comparison and optional HLS prep plan (`dump-h
 Round 12: JSON sidecar schema v1 (`schema_version=1`), `sidecar-output`, baseline sweep script.
 Round 13: polyhedral core audit; see `polyhedral_core_audit.md` and workspace `39_polyhedral_core_audit_and_gap_analysis.md`.
 Round 14: ISL-backed dependence distance; see `isl_backed_dependence_distance.md`.
+Round 15: structured dependence facts; see `structured_isl_dependence_edges.md`.

@@ -2,6 +2,7 @@
 
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
@@ -653,12 +654,33 @@ static void classifyFifoOpportunity(PolyhedralDataflowEdge &edge,
           "insufficient FIFO classification inputs");
 }
 
+static const PolyhedralDependenceFact *
+findDependenceFact(const PolyhedralScop &scop, int factId) {
+  if (factId < 0 || static_cast<unsigned>(factId) >= scop.dependenceFacts.size())
+    return nullptr;
+  return &scop.dependenceFacts[static_cast<unsigned>(factId)];
+}
+
+static PolyhedralDistanceVector
+computeEdgeDistance(const PolyhedralDataflowEdge &edge,
+                    const PolyhedralScop &scop) {
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  if (edge.dependenceFactId >= 0) {
+    const PolyhedralDependenceFact *fact =
+        findDependenceFact(scop, edge.dependenceFactId);
+    if (fact && fact->mapStatus == PolyhedralDependenceFactMapStatus::Available &&
+        fact->relationMap.isValid())
+      return computeDependenceDistanceFromMap(fact->relationMap.get());
+  }
+#endif
+  return computeDependenceDistanceVector(edge.relationText);
+}
+
 static void finalizeEdge(PolyhedralDataflowEdge &edge,
                          const PolyhedralScop &scop,
                          const PolyhedralDataflowGraph &graph,
                          const WawHazardSummary &hazards) {
-  PolyhedralDistanceVector distance =
-      computeDependenceDistanceVector(edge.relationText);
+  PolyhedralDistanceVector distance = computeEdgeDistance(edge, scop);
   applyDistanceToEdge(edge, distance);
 
   if (edgeHasWawHazard(edge, hazards))
@@ -693,6 +715,51 @@ static PolyhedralDataflowEdge makeEdgeShell(unsigned edgeId, unsigned srcNodeId,
   edge.hasUnsupported =
       (src && src->hasIncompleteCoverage) || (dst && dst->hasIncompleteCoverage);
   return edge;
+}
+
+static void addDependenceEdgesFromFacts(PolyhedralDataflowGraph &graph,
+                                        const PolyhedralScop &scop,
+                                        DependenceKind depKind,
+                                        PolyhedralDataflowEdgeKind edgeKind) {
+  llvm::DenseSet<uint64_t> seenPairs;
+  for (const PolyhedralDependenceFact &fact : scop.dependenceFacts) {
+    if (fact.kind != depKind)
+      continue;
+
+    uint64_t pairKey =
+        (static_cast<uint64_t>(fact.srcStmtId) << 32) | fact.dstStmtId;
+    if (seenPairs.contains(pairKey))
+      continue;
+    seenPairs.insert(pairKey);
+
+    if (!findNode(graph, fact.srcStmtId) || !findNode(graph, fact.dstStmtId)) {
+      graph.warnings.push_back("dependence fact references missing PDFG node");
+      continue;
+    }
+
+    PolyhedralDataflowEdge edge = makeEdgeShell(
+        graph.edges.size(), fact.srcStmtId, fact.dstStmtId, edgeKind,
+        fact.relationText, stringifyDependenceCompleteness(fact.completeness),
+        graph);
+    edge.dependenceFactId = static_cast<int>(fact.factId);
+
+    if (edgeKind == PolyhedralDataflowEdgeKind::RAW)
+      applyAttribution(edge,
+                       attributeRawEdge(scop, fact.srcStmtId, fact.dstStmtId));
+    else if (edgeKind == PolyhedralDataflowEdgeKind::WAR)
+      applyAttribution(edge,
+                       attributeWarEdge(scop, fact.srcStmtId, fact.dstStmtId));
+    else
+      edge.attributionStatus = PolyhedralEdgeAttributionStatus::NotApplicable;
+
+    if (edge.memrefId >= 0) {
+      edge.producerCount = nodeProducerCount(graph, edge.memrefId);
+      edge.consumerCount = nodeConsumerCount(graph, edge.memrefId);
+      edge.requiresBroadcast = edge.consumerCount > 1;
+    }
+
+    graph.edges.push_back(std::move(edge));
+  }
 }
 
 static void addDependenceEdges(PolyhedralDataflowGraph &graph,
@@ -1070,6 +1137,18 @@ mlir::streamhls::polyhedral::buildPolyhedralDataflowGraph(
   if (!scop.dependences.enabled) {
     graph.warnings.push_back(
         "RAW dependence edges unavailable: compute-deps was not requested");
+  } else if (!scop.dependenceFacts.empty()) {
+    addDependenceEdgesFromFacts(graph, scop, DependenceKind::RAW,
+                                PolyhedralDataflowEdgeKind::RAW);
+    addDependenceEdgesFromFacts(graph, scop, DependenceKind::WAR,
+                                PolyhedralDataflowEdgeKind::WAR);
+    if (scop.dependences.raw.status != "complete" &&
+        !scop.dependences.raw.status.empty())
+      graph.warnings.push_back("RAW dependence diagnostics incomplete: " +
+                               scop.dependences.raw.status);
+    if (scop.dependences.war.status == "experimental-unavailable" ||
+        scop.dependences.war.status == "partial")
+      graph.warnings.push_back("WAR dependence diagnostics are experimental");
   } else {
     addDependenceEdges(graph, scop, scop.dependences.raw,
                        PolyhedralDataflowEdgeKind::RAW);

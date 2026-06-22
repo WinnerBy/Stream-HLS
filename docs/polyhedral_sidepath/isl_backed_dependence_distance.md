@@ -26,3 +26,6 @@ distance_unknown.mlir
 ```
 
 Default pipeline and HLS C emit: unchanged.
+
+Round 15: JSON may include `dependence_facts` and edge `dependence_fact_id` when
+`compute-deps` is enabled. Distance `source=isl` when fact map is available.

@@ -12,6 +12,7 @@ namespace polyhedral {
 
 struct PolyhedralScop;
 struct PolyhedralCoverage;
+struct PolyhedralDependenceFact;
 class IslCtxOwner;
 
 enum class DependenceKind {
@@ -70,7 +71,9 @@ struct PolyhedralDependenceDiagnostics {
 };
 
 PolyhedralDependenceDiagnostics
-computeDependenceDiagnostics(const PolyhedralScop &scop, IslCtxOwner &ctxOwner);
+computeDependenceDiagnostics(const PolyhedralScop &scop, IslCtxOwner &ctxOwner,
+                             llvm::SmallVectorImpl<PolyhedralDependenceFact>
+                                 *outFacts = nullptr);
 
 } // namespace polyhedral
 } // namespace streamhls

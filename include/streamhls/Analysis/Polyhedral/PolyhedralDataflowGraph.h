@@ -80,6 +80,7 @@ struct PolyhedralDataflowEdge {
   unsigned srcNodeId = 0;
   unsigned dstNodeId = 0;
   int memrefId = -1;
+  int dependenceFactId = -1;
   PolyhedralDataflowEdgeKind kind = PolyhedralDataflowEdgeKind::Unknown;
   PolyhedralStreamability streamability = PolyhedralStreamability::Unknown;
   std::string relationText;

@@ -181,3 +181,34 @@ analysis_docs/40_isl_backed_dependence_distance.md
 ```
 
 ISL-backed dependence distance extraction. Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 15
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h
+lib/Analysis/Polyhedral/PolyhedralDependenceFact.cpp
+PolyhedralScop: dependenceFacts vector
+PolyhedralDependence: build facts from flow union_map
+PolyhedralDataflowGraph: dependenceFactId, addDependenceEdgesFromFacts
+PolyhedralDependenceDistance: computeDependenceDistanceFromMap
+PolyhedralDump: dependence_facts section, edge dependence_fact_id
+docs/polyhedral_sidepath/structured_isl_dependence_edges.md
+analysis_docs/41_structured_isl_dependence_edges.md
+```
+
+Structured ISL dependence facts into PDFG. Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 15
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h
+lib/Analysis/Polyhedral/PolyhedralDependenceFact.cpp
+PolyhedralScop: dependenceFacts vector (OwnedIslMap)
+PolyhedralDataflowGraph: dependenceFactId, facts-based edge build
+PolyhedralDependenceDistance: computeDependenceDistanceFromMap
+PolyhedralDump: dependence_facts section, dependence_fact_id on edges
+docs/polyhedral_sidepath/structured_isl_dependence_edges.md
+analysis_docs/41_structured_isl_dependence_edges.md
+```
+
+Structured ISL dependence facts into PDFG. Default pipeline and HLS C unchanged.

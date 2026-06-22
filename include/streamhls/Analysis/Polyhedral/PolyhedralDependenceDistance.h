@@ -7,6 +7,10 @@
 #include <cstdint>
 #include <string>
 
+#if STREAMHLS_ENABLE_POLYHEDRAL
+#include "isl/map.h"
+#endif
+
 namespace mlir {
 namespace streamhls {
 namespace polyhedral {
@@ -50,6 +54,11 @@ const char *stringifyDistanceComponentKind(PolyhedralDistanceComponentKind kind)
 inline bool isIslBackedDistanceSource(llvm::StringRef source) {
   return source == "isl" || source == "isl_reparsed";
 }
+
+#if STREAMHLS_ENABLE_POLYHEDRAL
+/// Compute dependence distance directly from a structured ISL map (no reparse).
+PolyhedralDistanceVector computeDependenceDistanceFromMap(isl_map *map);
+#endif
 
 /// Compute dependence distance with ISL constraint extraction when enabled,
 /// falling back to legacy textual parsing only when ISL parse/extract fails.

@@ -6,6 +6,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralCoverage.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
@@ -41,6 +42,7 @@ struct PolyhedralScop {
   llvm::SmallVector<std::string, 8> scopSymbolNames;
   PolyhedralCoverage coverage;
   PolyhedralDependenceDiagnostics dependences;
+  llvm::SmallVector<PolyhedralDependenceFact, 16> dependenceFacts;
   PolyhedralDataflowGraph dataflowGraph;
   llvm::SmallVector<PolyhedralReductionCandidate, 8> reductions;
   llvm::SmallVector<PolyhedralPartitionOpportunity, 16> partitionOpportunities;

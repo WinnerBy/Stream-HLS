@@ -2,6 +2,7 @@
 
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 
 #include "llvm/ADT/StringRef.h"
@@ -163,7 +164,10 @@ static isl_union_map *readUnionMap(isl_ctx *ctx, llvm::StringRef text) {
 
 static bool computeUnionFlow(isl_union_map *sink, isl_union_map *mustSource,
                              isl_union_map *schedule, bool useMustDep,
-                             std::string &outDep, std::string &warning) {
+                             std::string &outDep, isl_union_map **outDepUnion,
+                             std::string &warning) {
+  if (outDepUnion)
+    *outDepUnion = nullptr;
   if (!sink || !mustSource) {
     warning = "failed to parse sink or source union map";
     return false;
@@ -193,7 +197,12 @@ static bool computeUnionFlow(isl_union_map *sink, isl_union_map *mustSource,
 
   bool empty = isl_union_map_is_empty(dep);
   outDep = islUnionMapToString(dep);
-  isl_union_map_free(dep);
+  if (outDepUnion) {
+    *outDepUnion = dep;
+    dep = nullptr;
+  }
+  if (dep)
+    isl_union_map_free(dep);
   if (empty)
     warning = "dependence relation is empty";
   return true;
@@ -259,7 +268,9 @@ static PolyhedralDependenceResult
 computeKindDependence(const PolyhedralScop &scop,
                       const PolyhedralDependenceCoverage &depCov,
                       IslCtxOwner &ctxOwner, DependenceKind kind,
-                      bool experimental) {
+                      bool experimental,
+                      llvm::SmallVectorImpl<PolyhedralDependenceFact> *outFacts,
+                      unsigned &nextFactId) {
   PolyhedralDependenceResult result;
   DependenceCompleteness kindCov =
       kindCompleteness(scop, kind, scop.coverage);
@@ -316,8 +327,9 @@ computeKindDependence(const PolyhedralScop &scop,
 
   std::string depText;
   std::string warning;
+  isl_union_map *depUnion = nullptr;
   bool ok = computeUnionFlow(sink, source, scheduleMap, /*useMustDep=*/true,
-                             depText, warning);
+                             depText, &depUnion, warning);
 
   if (readMap)
     isl_union_map_free(readMap);
@@ -331,7 +343,16 @@ computeKindDependence(const PolyhedralScop &scop,
   if (ok) {
     result.islRelationText = depText;
     result.relationText = depText;
+    if (outFacts && depUnion) {
+      buildDependenceFactsFromUnionMap(
+          depUnion, kind, kindCov,
+          experimental ? "isl_union_access_info_compute_flow:experimental"
+                         : "isl_union_access_info_compute_flow:must",
+          *outFacts, nextFactId);
+    }
   }
+  if (depUnion)
+    isl_union_map_free(depUnion);
   finalizeDependenceResult(result, kind, kindCov, scop, ok, experimental,
                            warning, depCov.reason);
 #else
@@ -345,20 +366,25 @@ computeKindDependence(const PolyhedralScop &scop,
 
 mlir::streamhls::polyhedral::PolyhedralDependenceDiagnostics
 mlir::streamhls::polyhedral::computeDependenceDiagnostics(
-    const PolyhedralScop &scop, IslCtxOwner &ctxOwner) {
+    const PolyhedralScop &scop, IslCtxOwner &ctxOwner,
+    llvm::SmallVectorImpl<PolyhedralDependenceFact> *outFacts) {
   PolyhedralDependenceDiagnostics diagnostics;
   diagnostics.enabled = true;
   diagnostics.coverage = buildDependenceCoverage(scop);
 
+  unsigned nextFactId = 0;
   diagnostics.raw = computeKindDependence(scop, diagnostics.coverage, ctxOwner,
                                           DependenceKind::RAW,
-                                          /*experimental=*/false);
+                                          /*experimental=*/false, outFacts,
+                                          nextFactId);
   diagnostics.war = computeKindDependence(scop, diagnostics.coverage, ctxOwner,
                                           DependenceKind::WAR,
-                                          /*experimental=*/true);
+                                          /*experimental=*/true, outFacts,
+                                          nextFactId);
   diagnostics.waw = computeKindDependence(scop, diagnostics.coverage, ctxOwner,
                                           DependenceKind::WAW,
-                                          /*experimental=*/true);
+                                          /*experimental=*/true, outFacts,
+                                          nextFactId);
 
   return diagnostics;
 }

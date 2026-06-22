@@ -411,6 +411,36 @@ buildVectorFromIslAccum(const llvm::SmallVector<std::optional<int64_t>, 8> &accu
 }
 
 static PolyhedralDistanceVector
+computeIslBackedDistanceFromMap(isl_map *map, PolyhedralDistanceSource source) {
+  PolyhedralDistanceVector unavailable;
+  unavailable.source = PolyhedralDistanceSource::Unavailable;
+  unavailable.summary = "null dependence map";
+  unavailable.hasUnknown = true;
+
+  if (!map)
+    return unavailable;
+
+  llvm::SmallVector<std::optional<int64_t>, 8> accum;
+  struct MapCtx {
+    llvm::SmallVector<std::optional<int64_t>, 8> *accum;
+  } mapCtx{&accum};
+
+  auto mapFn = +[](isl_basic_map *bmap, void *user) -> isl_stat {
+    auto *mapCtx = static_cast<MapCtx *>(user);
+    BasicMapDistanceCtx bctx;
+    isl_stat stat = collectBasicMapDistances(bmap, &bctx);
+    mergeBasicMapDistances(*mapCtx->accum, bctx.perDim, bctx.sawPiecewiseConflict);
+    return stat;
+  };
+
+  isl_map_foreach_basic_map(map, mapFn, &mapCtx);
+  PolyhedralDistanceVector result = buildVectorFromIslAccum(accum, source);
+  if (result.hasUnknown && result.components.empty())
+    return unavailable;
+  return result;
+}
+
+static PolyhedralDistanceVector
 computeIslBackedDistanceFromRelationText(llvm::StringRef relationText,
                                          PolyhedralDistanceSource source) {
   PolyhedralDistanceVector unavailable;
@@ -431,24 +461,9 @@ computeIslBackedDistanceFromRelationText(llvm::StringRef relationText,
     return unavailable;
   }
 
-  llvm::SmallVector<std::optional<int64_t>, 8> accum;
-  struct MapCtx {
-    llvm::SmallVector<std::optional<int64_t>, 8> *accum;
-  } mapCtx{&accum};
-
-  auto mapFn = +[](isl_basic_map *bmap, void *user) -> isl_stat {
-    auto *mapCtx = static_cast<MapCtx *>(user);
-    BasicMapDistanceCtx bctx;
-    isl_stat stat = collectBasicMapDistances(bmap, &bctx);
-    mergeBasicMapDistances(*mapCtx->accum, bctx.perDim, bctx.sawPiecewiseConflict);
-    return stat;
-  };
-
-  isl_map_foreach_basic_map(map, mapFn, &mapCtx);
+  PolyhedralDistanceVector result = computeIslBackedDistanceFromMap(map, source);
   isl_map_free(map);
   isl_ctx_free(ctx);
-
-  PolyhedralDistanceVector result = buildVectorFromIslAccum(accum, source);
   if (result.hasUnknown && result.components.empty())
     return unavailable;
   return result;
@@ -457,6 +472,13 @@ computeIslBackedDistanceFromRelationText(llvm::StringRef relationText,
 #endif // STREAMHLS_ENABLE_POLYHEDRAL
 
 } // namespace
+
+#if STREAMHLS_ENABLE_POLYHEDRAL
+PolyhedralDistanceVector mlir::streamhls::polyhedral::computeDependenceDistanceFromMap(
+    isl_map *map) {
+  return computeIslBackedDistanceFromMap(map, PolyhedralDistanceSource::Isl);
+}
+#endif
 
 PolyhedralDistanceVector mlir::streamhls::polyhedral::computeDependenceDistanceVector(
     llvm::StringRef relationText) {
