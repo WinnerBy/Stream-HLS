@@ -10,9 +10,11 @@ namespace polyhedral {
 
 void dumpPolyhedralScopHuman(const PolyhedralScop &scop, bool withDfg,
                              bool computeDeps, bool dumpDataflowGraph,
+                             bool dumpPartitionOpportunities,
                              llvm::raw_ostream &os);
 void dumpPolyhedralScopJson(const PolyhedralScop &scop, bool withDfg,
                             bool computeDeps, bool dumpDataflowGraph,
+                            bool dumpPartitionOpportunities,
                             llvm::raw_ostream &os);
 
 } // namespace polyhedral

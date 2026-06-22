@@ -41,3 +41,7 @@ unknown_reduction_count
 Accumulator edges are not classified as direct FIFO `yes`.
 
 Default pipeline and HLS C emit unchanged.
+
+Round 10: partition opportunity recommendations and `polyhedral_dse_features`
+export via `dump-partition-opportunities`. See
+`partition_opportunities_and_dse_export.md`.

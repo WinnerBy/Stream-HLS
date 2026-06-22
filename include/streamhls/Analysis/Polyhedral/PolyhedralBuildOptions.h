@@ -17,6 +17,7 @@ struct PolyhedralBuildOptions {
   std::string validationMode = "explicit-dump";
   bool computeFlowSmoke = false;
   bool dumpDataflowGraph = false;
+  bool dumpPartitionOpportunities = false;
 };
 
 } // namespace polyhedral

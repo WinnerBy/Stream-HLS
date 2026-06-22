@@ -79,3 +79,4 @@ Round 6: coverage-aware dependence diagnostics (`compute-deps`), `PolyhedralDepe
 Round 7: PDFG diagnostics (`dump-dataflow-graph`), streamability classification, DSE features.
 Round 8: PDFG edge attribution, distance summary, FIFO opportunity estimates, WAW hazard candidates.
 Round 9: reduction/accumulator classification, update-op recognition, PDFG/FIFO annotation.
+Round 10: partition opportunity diagnostics and DSE feature export (`dump-partition-opportunities`).

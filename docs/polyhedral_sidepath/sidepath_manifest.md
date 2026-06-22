@@ -60,6 +60,19 @@ docs/polyhedral_sidepath/reduction_accumulator_classification.md
 analysis_docs/35_polyhedral_reduction_accumulator_classification.md
 ```
 
+## Added/Updated Round 10
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralPartition.h
+lib/Analysis/Polyhedral/PolyhedralPartition.cpp
+Passes.td: dump-partition-opportunities
+PolyhedralDump: partition_opportunities + polyhedral_dse_features
+scripts/run_polyhedral_sidepath.sh
+docs/polyhedral_sidepath/partition_opportunities_and_dse_export.md
+docs/polyhedral_sidepath/regression_baseline.md
+analysis_docs/36_polyhedral_partition_opportunities_and_dse_export.md
+```
+
 ## Added/Updated Round 5
 
 ```text

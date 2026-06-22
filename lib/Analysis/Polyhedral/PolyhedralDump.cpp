@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 
 using namespace mlir;
 using namespace streamhls;
@@ -654,11 +655,210 @@ static void printReductionsJson(llvm::ArrayRef<PolyhedralReductionCandidate> red
   os << "    ]\n  },\n";
 }
 
+static void printPartitionOpportunitiesHuman(
+    llvm::ArrayRef<PolyhedralPartitionOpportunity> opportunities,
+    bool enabled, llvm::raw_ostream &os) {
+  os << "  partition_opportunities:\n";
+  os << "    enabled: " << (enabled ? "true" : "false") << "\n";
+  if (!enabled)
+    return;
+  for (const PolyhedralPartitionOpportunity &opp : opportunities) {
+    os << "    - id: " << opp.opportunityId << "\n";
+    os << "      recommendation: "
+       << stringifyPartitionRecommendation(opp.recommendation) << "\n";
+    os << "      confidence: " << stringifyPartitionConfidence(opp.confidence)
+       << "\n";
+    os << "      nodes:";
+    printUnsignedList(opp.nodeIds, os);
+    os << "\n      edges:";
+    printUnsignedList(opp.edgeIds, os);
+    os << "\n      memrefs:";
+    printUnsignedList(opp.memrefIds, os);
+    os << "\n      reductions:";
+    printUnsignedList(opp.reductionIds, os);
+    os << "\n      reason: " << opp.reason << "\n";
+    os << "      evidence: " << opp.evidenceSummary << "\n";
+    os << "      blocked_by_waw_hazard: "
+       << (opp.blockedByWawHazard ? "true" : "false") << "\n";
+    os << "      blocked_by_unsupported: "
+       << (opp.blockedByUnsupported ? "true" : "false") << "\n";
+    os << "      depends_on_experimental_war: "
+       << (opp.dependsOnExperimentalWar ? "true" : "false") << "\n";
+    os << "      coverage_complete: "
+       << (opp.coverageComplete ? "true" : "false") << "\n";
+  }
+}
+
+static void printDseFeaturesHuman(const PolyhedralDseFeatures &features,
+                                  bool enabled, llvm::raw_ostream &os) {
+  os << "  polyhedral_dse_features:\n";
+  os << "    enabled: " << (enabled ? "true" : "false") << "\n";
+  if (!enabled)
+    return;
+  os << "    kernel: " << features.kernel << "\n";
+  os << "    source_kind: " << features.sourceKind << "\n";
+  os << "    validation_mode: " << features.validationMode << "\n";
+  os << "    coverage_complete: "
+     << (features.coverageComplete ? "true" : "false") << "\n";
+  os << "    stmt_count: " << features.stmtCount << "\n";
+  os << "    original_access_count: " << features.originalAccessCount << "\n";
+  os << "    access_instance_count: " << features.accessInstanceCount << "\n";
+  os << "    node_count: " << features.nodeCount << "\n";
+  os << "    edge_count: " << features.edgeCount << "\n";
+  os << "    exact_attributed_edge_count: "
+     << features.exactAttributedEdgeCount << "\n";
+  os << "    ambiguous_attributed_edge_count: "
+     << features.ambiguousAttributedEdgeCount << "\n";
+  os << "    unattributed_edge_count: " << features.unattributedEdgeCount
+     << "\n";
+  os << "    fifo_candidate_count: " << features.fifoCandidateCount << "\n";
+  os << "    maybe_fifo_candidate_count: "
+     << features.maybeFifoCandidateCount << "\n";
+  os << "    non_fifo_candidate_count: " << features.nonFifoCandidateCount
+     << "\n";
+  os << "    reduction_candidate_count: "
+     << features.reductionCandidateCount << "\n";
+  os << "    read_modify_write_count: " << features.readModifyWriteCount
+     << "\n";
+  os << "    loop_carried_accumulator_count: "
+     << features.loopCarriedAccumulatorCount << "\n";
+  os << "    partial_sum_stream_candidate_count: "
+     << features.partialSumStreamCandidateCount << "\n";
+  os << "    fanout_edge_count: " << features.fanoutEdgeCount << "\n";
+  os << "    waw_hazard_candidate_count: "
+     << features.wawHazardCandidateCount << "\n";
+  const auto &parts = features.partitionOpportunities;
+  os << "    partition_opportunity_counts:\n";
+  os << "      split_producer_consumer: " << parts.splitProducerConsumer
+     << "\n";
+  os << "      keep_fused: " << parts.keepFused << "\n";
+  os << "      isolate_reduction: " << parts.isolateReduction << "\n";
+  os << "      broadcast_fanout: " << parts.broadcastFanout << "\n";
+  os << "      memory_backed_edge: " << parts.memoryBackedEdge << "\n";
+  os << "      avoid_partition: " << parts.avoidPartition << "\n";
+  os << "      unknown: " << parts.unknown << "\n";
+  os << "    unsupported_reason_histogram:";
+  if (features.unsupportedReasonHistogram.empty())
+    os << " <none>";
+  else {
+    for (const auto &entry : features.unsupportedReasonHistogram)
+      os << " " << entry.first() << ": " << entry.second;
+  }
+  os << "\n";
+}
+
+static void printPartitionOpportunitiesJson(
+    llvm::ArrayRef<PolyhedralPartitionOpportunity> opportunities,
+    bool enabled, llvm::raw_ostream &os) {
+  os << "  \"partition_opportunities\": {\n";
+  os << "    \"enabled\": " << (enabled ? "true" : "false");
+  if (!enabled) {
+    os << "\n  },\n";
+    return;
+  }
+  os << ",\n    \"opportunities\": [\n";
+  for (auto pair : llvm::enumerate(opportunities)) {
+    const PolyhedralPartitionOpportunity &opp = pair.value();
+    os << "      {\"id\": " << opp.opportunityId << ", \"recommendation\": ";
+    printJsonString(stringifyPartitionRecommendation(opp.recommendation), os);
+    os << ", \"confidence\": ";
+    printJsonString(stringifyPartitionConfidence(opp.confidence), os);
+    os << ", \"nodes\": [";
+    printUnsignedListJson(opp.nodeIds, os);
+    os << "], \"edges\": [";
+    printUnsignedListJson(opp.edgeIds, os);
+    os << "], \"memrefs\": [";
+    printUnsignedListJson(opp.memrefIds, os);
+    os << "], \"reductions\": [";
+    printUnsignedListJson(opp.reductionIds, os);
+    os << "], \"reason\": ";
+    printJsonString(opp.reason, os);
+    os << ", \"evidence\": ";
+    printJsonString(opp.evidenceSummary, os);
+    os << ", \"blocked_by_waw_hazard\": "
+       << (opp.blockedByWawHazard ? "true" : "false")
+       << ", \"blocked_by_unsupported\": "
+       << (opp.blockedByUnsupported ? "true" : "false")
+       << ", \"depends_on_experimental_war\": "
+       << (opp.dependsOnExperimentalWar ? "true" : "false")
+       << ", \"coverage_complete\": "
+       << (opp.coverageComplete ? "true" : "false") << "}";
+    if (pair.index() + 1 != opportunities.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "    ]\n  },\n";
+}
+
+static void printDseFeaturesJson(const PolyhedralDseFeatures &features,
+                                 bool enabled, llvm::raw_ostream &os) {
+  os << "  \"polyhedral_dse_features\": {\n";
+  os << "    \"enabled\": " << (enabled ? "true" : "false");
+  if (!enabled) {
+    os << "\n  },\n";
+    return;
+  }
+  const auto &parts = features.partitionOpportunities;
+  os << ",\n    \"kernel\": ";
+  printJsonString(features.kernel, os);
+  os << ",\n    \"source_kind\": ";
+  printJsonString(features.sourceKind, os);
+  os << ",\n    \"validation_mode\": ";
+  printJsonString(features.validationMode, os);
+  os << ",\n    \"coverage_complete\": "
+     << (features.coverageComplete ? "true" : "false")
+     << ",\n    \"stmt_count\": " << features.stmtCount
+     << ",\n    \"original_access_count\": " << features.originalAccessCount
+     << ",\n    \"access_instance_count\": " << features.accessInstanceCount
+     << ",\n    \"node_count\": " << features.nodeCount
+     << ",\n    \"edge_count\": " << features.edgeCount
+     << ",\n    \"exact_attributed_edge_count\": "
+     << features.exactAttributedEdgeCount
+     << ",\n    \"ambiguous_attributed_edge_count\": "
+     << features.ambiguousAttributedEdgeCount
+     << ",\n    \"unattributed_edge_count\": "
+     << features.unattributedEdgeCount
+     << ",\n    \"fifo_candidate_count\": " << features.fifoCandidateCount
+     << ",\n    \"maybe_fifo_candidate_count\": "
+     << features.maybeFifoCandidateCount
+     << ",\n    \"non_fifo_candidate_count\": "
+     << features.nonFifoCandidateCount
+     << ",\n    \"reduction_candidate_count\": "
+     << features.reductionCandidateCount
+     << ",\n    \"read_modify_write_count\": "
+     << features.readModifyWriteCount
+     << ",\n    \"loop_carried_accumulator_count\": "
+     << features.loopCarriedAccumulatorCount
+     << ",\n    \"partial_sum_stream_candidate_count\": "
+     << features.partialSumStreamCandidateCount
+     << ",\n    \"fanout_edge_count\": " << features.fanoutEdgeCount
+     << ",\n    \"waw_hazard_candidate_count\": "
+     << features.wawHazardCandidateCount
+     << ",\n    \"partition_opportunity_counts\": {"
+     << "\"split_producer_consumer\": " << parts.splitProducerConsumer
+     << ", \"keep_fused\": " << parts.keepFused
+     << ", \"isolate_reduction\": " << parts.isolateReduction
+     << ", \"broadcast_fanout\": " << parts.broadcastFanout
+     << ", \"memory_backed_edge\": " << parts.memoryBackedEdge
+     << ", \"avoid_partition\": " << parts.avoidPartition
+     << ", \"unknown\": " << parts.unknown << "}"
+     << ",\n    \"unsupported_reason_histogram\": {";
+  for (auto it = features.unsupportedReasonHistogram.begin();
+       it != features.unsupportedReasonHistogram.end(); ++it) {
+    if (it != features.unsupportedReasonHistogram.begin())
+      os << ", ";
+    printJsonString(it->first(), os);
+    os << ": " << it->second;
+  }
+  os << "}\n  },\n";
+}
+
 } // namespace
 
 void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
                                          bool withDfg, bool computeDeps,
                                          bool dumpDataflowGraph,
+                                         bool dumpPartitionOpportunities,
                                          llvm::raw_ostream &os) {
   os << "streamhls-dump-polyhedral-info\n";
   os << "  function: " << scop.functionName << "\n";
@@ -678,6 +878,8 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "  compute-deps: " << (computeDeps ? "requested" : "false") << "\n";
   os << "  dump-dataflow-graph: "
      << (dumpDataflowGraph ? "requested" : "false") << "\n";
+  os << "  dump-partition-opportunities: "
+     << (dumpPartitionOpportunities ? "requested" : "false") << "\n";
   os << "  flow-smoke: " << scop.flowSmokeStatus << "\n";
   os << "  isl-smoke: " << getISLSmokeString() << "\n";
 
@@ -739,6 +941,9 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   printDependencesHuman(scop.dependences, computeDeps, os);
   printDataflowGraphHuman(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsHuman(scop.reductions, dumpDataflowGraph, os);
+  printPartitionOpportunitiesHuman(scop.partitionOpportunities,
+                                   dumpPartitionOpportunities, os);
+  printDseFeaturesHuman(scop.dseFeatures, dumpPartitionOpportunities, os);
 
   if (!scop.memrefs.empty()) {
     os << "  memref-table:\n";
@@ -818,6 +1023,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
 void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
                                         bool withDfg, bool computeDeps,
                                         bool dumpDataflowGraph,
+                                        bool dumpPartitionOpportunities,
                                         llvm::raw_ostream &os) {
   os << "{\n";
   os << "  \"pass\": \"streamhls-dump-polyhedral-info\",\n";
@@ -847,6 +1053,8 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
      << ",\n";
   os << "  \"dump_dataflow_graph_requested\": "
      << (dumpDataflowGraph ? "true" : "false") << ",\n";
+  os << "  \"dump_partition_opportunities_requested\": "
+     << (dumpPartitionOpportunities ? "true" : "false") << ",\n";
   os << "  \"flow_smoke\": ";
   printJsonString(scop.flowSmokeStatus, os);
   os << ",\n";
@@ -917,6 +1125,9 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   printDependencesJson(scop.dependences, computeDeps, os);
   printDataflowGraphJson(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsJson(scop.reductions, dumpDataflowGraph, os);
+  printPartitionOpportunitiesJson(scop.partitionOpportunities,
+                                  dumpPartitionOpportunities, os);
+  printDseFeaturesJson(scop.dseFeatures, dumpPartitionOpportunities, os);
   os << "  \"original_accesses\": [\n";
   for (auto pair : llvm::enumerate(scop.originalAccesses)) {
     const auto &original = pair.value();

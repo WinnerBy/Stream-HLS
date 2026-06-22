@@ -7,6 +7,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h"
 
 #include "llvm/ADT/DenseMap.h"
@@ -586,11 +587,17 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   ctx.finalizeSharedLoadDiagnostics();
   ctx.computeCoverageReport();
   ctx.buildUnionMaps();
-  if (options.dumpDataflowGraph) {
+  if (options.dumpDataflowGraph || options.dumpPartitionOpportunities) {
     ctx.scop.dataflowGraph = buildPolyhedralDataflowGraph(ctx.scop);
     ctx.scop.reductions =
         detectPolyhedralReductions(ctx.scop, ctx.scop.dataflowGraph);
     applyReductionDiagnostics(ctx.scop, ctx.scop.dataflowGraph);
+  }
+  if (options.dumpPartitionOpportunities) {
+    ctx.scop.partitionOpportunities = detectPolyhedralPartitionOpportunities(
+        ctx.scop, ctx.scop.dataflowGraph);
+    ctx.scop.dseFeatures = computePolyhedralDseFeatures(
+        ctx.scop, ctx.scop.partitionOpportunities);
   }
 
   return std::move(ctx.scop);

@@ -135,6 +135,8 @@ def DumpPolyhedralInfo : Pass<"streamhls-dump-polyhedral-info", "func::FuncOp"> 
            /*default=*/"false", "Enable optional ISL flow smoke diagnostics">,
     Option<"dumpDataflowGraph", "dump-dataflow-graph", "bool",
            /*default=*/"false", "Dump polyhedral dataflow graph diagnostics">,
+    Option<"dumpPartitionOpportunities", "dump-partition-opportunities", "bool",
+           /*default=*/"false", "Dump partition opportunity and DSE feature diagnostics">,
     Option<"sourceKind", "source-kind", "std::string",
            /*default=*/"\"unspecified\"", "Input source kind label">,
     Option<"prepPipeline", "prep-pipeline", "std::string",

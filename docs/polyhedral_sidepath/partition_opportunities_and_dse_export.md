@@ -1,0 +1,42 @@
+# Partition Opportunities and DSE Export (Repo Summary)
+
+Source: workspace `analysis_docs/36_polyhedral_partition_opportunities_and_dse_export.md`
+
+## Enable
+
+```text
+-streamhls-dump-polyhedral-info='compute-deps dump-dataflow-graph dump-partition-opportunities'
+```
+
+`dump-partition-opportunities` implicitly builds PDFG + reduction diagnostics.
+
+## Output
+
+```text
+partition_opportunities:
+  - id, recommendation, confidence, nodes, edges, memrefs, reductions
+    reason, evidence, hazard/coverage flags
+
+polyhedral_dse_features:
+  kernel, source_kind, validation_mode, coverage_complete
+  stmt/access/node/edge counts
+  attribution + fifo + reduction + fanout + waw counts
+  partition_opportunity_counts { split_producer_consumer, ... }
+  unsupported_reason_histogram
+```
+
+## Recommendations
+
+`keep_fused`, `split_producer_consumer`, `isolate_reduction`, `broadcast_fanout`,
+`memory_backed_edge`, `avoid_partition`, `unknown`
+
+## Regression
+
+```bash
+./scripts/run_polyhedral_sidepath.sh synthetic
+./scripts/run_polyhedral_sidepath.sh gesummv
+./scripts/run_polyhedral_sidepath.sh gemm
+./scripts/run_polyhedral_sidepath.sh all
+```
+
+Default pipeline and HLS C emit unchanged.
