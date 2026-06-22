@@ -1,0 +1,36 @@
+# Stream-HLS Polyhedral Sidepath Docs
+
+These files mirror the workspace research docs for branch/fork tracking.
+
+Full research archive:
+
+```text
+<workspace-root>/analysis_docs/
+```
+
+Current branch:
+
+```text
+polyhedral-isl-mvp
+```
+
+Files:
+
+| File | Source |
+| --- | --- |
+| `implementation_spec.md` | `analysis_docs/24_polyhedral_mvp_implementation_spec.md` |
+| `statement_strategy.md` | `analysis_docs/27_statement_model_strategy_for_streamhls_polyhedral.md` |
+| `statement_model_design.md` | `analysis_docs/28_polyhedral_statement_model_design.md` |
+| `sidepath_manifest.md` | `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md` |
+
+Default pipeline impact:
+
+```text
+none unless streamhls-dump-polyhedral-info is explicitly invoked
+```
+
+HLS C impact:
+
+```text
+none
+```

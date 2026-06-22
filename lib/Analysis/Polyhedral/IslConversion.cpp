@@ -25,3 +25,36 @@ std::string polyhedral::getISLSmokeString() {
   return "disabled (configure with STREAMHLS_ENABLE_POLYHEDRAL=ON)";
 #endif
 }
+
+std::optional<std::string>
+polyhedral::convertSimpleDomainToIslString(llvm::StringRef domainText) {
+  if (domainText.empty() || domainText == "<unavailable>")
+    return std::nullopt;
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  // Full Presburger -> ISL conversion is not implemented yet.
+  (void)domainText;
+  return std::nullopt;
+#else
+  (void)domainText;
+  return std::nullopt;
+#endif
+}
+
+std::optional<std::string> polyhedral::convertSimpleAccessRelationToIslString(
+    llvm::StringRef relationText) {
+  return tryConvertRelationToIsl(relationText);
+}
+
+std::optional<std::string>
+polyhedral::tryConvertRelationToIsl(llvm::StringRef relationText) {
+  if (relationText.empty() || relationText == "<unavailable>")
+    return std::nullopt;
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  // Full MLIR relation -> ISL map conversion is not implemented yet.
+  (void)relationText;
+  return std::nullopt;
+#else
+  (void)relationText;
+  return std::nullopt;
+#endif
+}

@@ -16,9 +16,13 @@ struct PolyhedralScop {
   func::FuncOp func;
   std::string functionName;
   std::string stageName;
+  std::string groupingMode;
   unsigned affineForCount = 0;
   unsigned affineLoadCount = 0;
   unsigned affineStoreCount = 0;
+  unsigned writeRootedStmtCount = 0;
+  unsigned affineBlockStmtCount = 0;
+  unsigned accessCentricStmtCount = 0;
   llvm::SmallVector<Value, 8> memrefs;
   llvm::SmallVector<PolyhedralStmt, 8> statements;
   llvm::SmallVector<PolyhedralAccess, 16> accesses;

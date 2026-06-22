@@ -1,6 +1,10 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralScopBuilder.h"
 
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
+#include "streamhls/Analysis/Polyhedral/IslConversion.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
+
+#include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <string>
@@ -18,127 +22,216 @@ static std::string printAffineMap(AffineMap map) {
   return os.str();
 }
 
-static bool hasEnclosingAffineIf(Operation *op, func::FuncOp func) {
-  for (Operation *parent = op->getParentOp(); parent && parent != func;
-       parent = parent->getParentOp()) {
-    if (isa<affine::AffineIfOp>(parent))
-      return true;
+static std::string unavailableText() { return "<unavailable>"; }
+
+struct BuilderContext {
+  func::FuncOp func;
+  PolyhedralScop scop;
+  DenseSet<Operation *> assignedAccessOps;
+  unsigned lexicalOrder = 0;
+
+  MemRefId getOrCreateMemRefId(Value memref) {
+    for (auto pair : llvm::enumerate(scop.memrefs)) {
+      if (pair.value() == memref)
+        return pair.index();
+    }
+    scop.memrefs.push_back(memref);
+    return scop.memrefs.size() - 1;
   }
-  return false;
-}
 
-static unsigned countEnclosingAffineFors(Operation *op, func::FuncOp func) {
-  unsigned count = 0;
-  for (Operation *parent = op->getParentOp(); parent && parent != func;
-       parent = parent->getParentOp()) {
-    if (isa<affine::AffineForOp>(parent))
-      ++count;
+  unsigned makeAccess(Operation *op, AccessKind kind, AffineMap map) {
+    PolyhedralAccess access;
+    access.accessId = scop.accesses.size();
+    access.op = op;
+    access.kind = kind;
+    access.guardKind = detectGuardKind(op, func);
+    access.affineMapText = printAffineMap(map);
+
+    if (auto loadOp = dyn_cast<affine::AffineLoadOp>(op)) {
+      access.memref = loadOp.getMemRef();
+    } else if (auto storeOp = dyn_cast<affine::AffineStoreOp>(op)) {
+      access.memref = storeOp.getMemRef();
+    }
+    access.memrefId = getOrCreateMemRefId(access.memref);
+
+    if (auto domain = buildDomainTextForOp(op))
+      access.domainText = *domain;
+    else
+      access.domainText = unavailableText();
+
+    access.effectiveDomainText =
+        buildEffectiveDomainText(access.domainText, access.guardKind);
+
+    if (auto relation = buildRelationTextForAccess(op))
+      access.relationText = *relation;
+    else
+      access.relationText = unavailableText();
+
+    if (auto islRelation = tryConvertRelationToIsl(access.relationText))
+      access.islRelationText = *islRelation;
+    else
+      access.islRelationText = unavailableText();
+
+    scop.accesses.push_back(access);
+    assignedAccessOps.insert(op);
+    return access.accessId;
   }
-  return count;
-}
 
-static std::string buildDomainText(Operation *op, func::FuncOp func) {
-  std::string text;
-  llvm::raw_string_ostream os(text);
-  os << "synthetic-domain(enclosing=[";
-  bool first = true;
-  for (Operation *parent = op->getParentOp(); parent && parent != func;
-       parent = parent->getParentOp()) {
-    if (!isa<affine::AffineForOp, affine::AffineIfOp>(parent))
-      continue;
-    if (!first)
-      os << ", ";
-    first = false;
-    os << parent->getName().getStringRef();
+  void attachAccessToStmt(unsigned accessId, PolyhedralStmt &stmt) {
+    scop.accesses[accessId].stmtId = stmt.stmtId;
+    stmt.accessIds.push_back(accessId);
   }
-  os << "])";
-  return os.str();
-}
 
-static std::string buildEffectiveDomainText(Operation *op, func::FuncOp func,
-                                            GuardKind guardKind) {
-  std::string text;
-  llvm::raw_string_ostream os(text);
-  os << buildDomainText(op, func);
-  os << "; guard=" << stringifyGuardKind(guardKind);
-  return os.str();
-}
-
-static std::string buildScheduleText(Operation *op, func::FuncOp func,
-                                     AccessId accessId) {
-  std::string text;
-  llvm::raw_string_ostream os(text);
-  os << "lexical-access-" << accessId
-     << "(enclosing-affine-for-depth="
-     << countEnclosingAffineFors(op, func) << ")";
-  return os.str();
-}
-
-static MemRefId getOrCreateMemRefId(PolyhedralScop &scop, Value memref) {
-  for (auto pair : llvm::enumerate(scop.memrefs)) {
-    if (pair.value() == memref)
-      return pair.index();
+  PolyhedralStmt beginStatement(StatementKind kind, Operation *anchor,
+                                Operation *rootOp, Block *block) {
+    PolyhedralStmt stmt;
+    stmt.stmtId = scop.statements.size();
+    stmt.kind = kind;
+    stmt.anchor = anchor;
+    stmt.rootOp = rootOp;
+    stmt.block = block;
+    stmt.lexicalOrder = lexicalOrder++;
+    if (anchor)
+      collectEnclosingLoopBand(anchor, func, stmt.loopBand);
+    return stmt;
   }
-  scop.memrefs.push_back(memref);
-  return scop.memrefs.size() - 1;
-}
 
-static void addAccessCentricStmt(PolyhedralScop &scop, Operation *op,
-                                 Value memref, AccessKind accessKind,
-                                 AffineMap accessMap) {
-  AccessId accessId = scop.accesses.size();
-  StmtId stmtId = scop.statements.size();
-  GuardKind guardKind = hasEnclosingAffineIf(op, scop.func)
-                            ? GuardKind::AffineIf
-                            : GuardKind::None;
+  void finalizeStatement(PolyhedralStmt &stmt) {
+    Operation *domainOp = stmt.rootOp ? stmt.rootOp : stmt.anchor;
+    if (domainOp) {
+      if (auto domain = buildDomainTextForOp(domainOp))
+        stmt.domainText = *domain;
+      else
+        stmt.domainText = unavailableText();
+    } else {
+      stmt.domainText = unavailableText();
+    }
+    stmt.scheduleText = buildScheduleText(stmt.loopBand, stmt.lexicalOrder);
 
-  PolyhedralStmt stmt;
-  stmt.stmtId = stmtId;
-  stmt.name = ("S" + std::to_string(stmtId) + "_access" +
-               std::to_string(accessId));
-  stmt.anchor = op;
-  stmt.kind = StmtKind::AccessCentric;
-  stmt.accessIds.push_back(accessId);
-  stmt.domainText = buildDomainText(op, scop.func);
-  stmt.scheduleText = buildScheduleText(op, scop.func, accessId);
-  scop.statements.push_back(std::move(stmt));
+    switch (stmt.kind) {
+    case StatementKind::WriteRooted:
+      stmt.name = "S" + std::to_string(stmt.stmtId) + "_write";
+      ++scop.writeRootedStmtCount;
+      break;
+    case StatementKind::AffineBlock:
+      stmt.name = "S" + std::to_string(stmt.stmtId) + "_block";
+      ++scop.affineBlockStmtCount;
+      break;
+    case StatementKind::AccessCentric:
+      stmt.name = "S" + std::to_string(stmt.stmtId) + "_access";
+      ++scop.accessCentricStmtCount;
+      break;
+    default:
+      stmt.name = "S" + std::to_string(stmt.stmtId);
+      break;
+    }
 
-  PolyhedralAccess access;
-  access.accessId = accessId;
-  access.stmtId = stmtId;
-  access.memrefId = getOrCreateMemRefId(scop, memref);
-  access.op = op;
-  access.memref = memref;
-  access.kind = accessKind;
-  access.guardKind = guardKind;
-  access.affineMapText = printAffineMap(accessMap);
-  access.domainText = scop.statements.back().domainText;
-  access.effectiveDomainText =
-      buildEffectiveDomainText(op, scop.func, guardKind);
-  access.islRelationText = "TODO: isl relation conversion";
-  scop.accesses.push_back(std::move(access));
-}
+    scop.statements.push_back(std::move(stmt));
+  }
+
+  void buildWriteRootedStatements() {
+    func.walk([&](affine::AffineStoreOp storeOp) {
+      Operation *store = storeOp.getOperation();
+      if (assignedAccessOps.contains(store))
+        return;
+
+      Block *block = store->getBlock();
+      auto stmt = beginStatement(StatementKind::WriteRooted, store, store,
+                                 block);
+
+      unsigned storeAccessId =
+          makeAccess(store, AccessKind::MustWrite, storeOp.getAffineMap());
+      attachAccessToStmt(storeAccessId, stmt);
+
+      for (Operation &op : block->getOperations()) {
+        if (&op == store)
+          break;
+        if (assignedAccessOps.contains(&op))
+          continue;
+        if (auto loadOp = dyn_cast<affine::AffineLoadOp>(&op)) {
+          unsigned loadAccessId = makeAccess(&op, AccessKind::Read,
+                                             loadOp.getAffineMap());
+          attachAccessToStmt(loadAccessId, stmt);
+        }
+      }
+
+      finalizeStatement(stmt);
+    });
+  }
+
+  void buildAffineBlockStatements() {
+    for (Block &block : func.getBody().getBlocks()) {
+      SmallVector<Operation *, 8> pendingOps;
+      for (Operation &op : block) {
+        if (assignedAccessOps.contains(&op))
+          continue;
+        if (isa<affine::AffineLoadOp, affine::AffineStoreOp>(&op))
+          pendingOps.push_back(&op);
+      }
+      if (pendingOps.empty())
+        continue;
+
+      auto stmt = beginStatement(StatementKind::AffineBlock, pendingOps.front(),
+                                 /*rootOp=*/nullptr, &block);
+
+      for (Operation *op : pendingOps) {
+        if (auto loadOp = dyn_cast<affine::AffineLoadOp>(op)) {
+          unsigned accessId =
+              makeAccess(op, AccessKind::Read, loadOp.getAffineMap());
+          attachAccessToStmt(accessId, stmt);
+        } else if (auto storeOp = dyn_cast<affine::AffineStoreOp>(op)) {
+          unsigned accessId = makeAccess(op, AccessKind::MustWrite,
+                                        storeOp.getAffineMap());
+          attachAccessToStmt(accessId, stmt);
+          if (!stmt.rootOp)
+            stmt.rootOp = op;
+        }
+      }
+
+      finalizeStatement(stmt);
+    }
+  }
+
+  void buildAccessCentricFallback() {
+    auto handleAccess = [&](Operation *op, AccessKind kind, AffineMap map) {
+      if (assignedAccessOps.contains(op))
+        return;
+      auto stmt =
+          beginStatement(StatementKind::AccessCentric, op, op, op->getBlock());
+      unsigned accessId = makeAccess(op, kind, map);
+      attachAccessToStmt(accessId, stmt);
+      finalizeStatement(stmt);
+    };
+
+    func.walk([&](affine::AffineLoadOp loadOp) {
+      handleAccess(loadOp.getOperation(), AccessKind::Read,
+                   loadOp.getAffineMap());
+    });
+    func.walk([&](affine::AffineStoreOp storeOp) {
+      handleAccess(storeOp.getOperation(), AccessKind::MustWrite,
+                   storeOp.getAffineMap());
+    });
+  }
+};
 
 } // namespace
 
 PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
                                             llvm::StringRef stageName) {
-  PolyhedralScop scop;
-  scop.func = func;
-  scop.functionName = func.getSymName().str();
-  scop.stageName = stageName.str();
+  BuilderContext ctx;
+  ctx.func = func;
+  ctx.scop.func = func;
+  ctx.scop.functionName = func.getSymName().str();
+  ctx.scop.stageName = stageName.str();
+  ctx.scop.groupingMode = "write-rooted-with-fallback";
 
-  func.walk([&](affine::AffineForOp) { ++scop.affineForCount; });
-  func.walk([&](affine::AffineLoadOp loadOp) {
-    ++scop.affineLoadCount;
-    addAccessCentricStmt(scop, loadOp.getOperation(), loadOp.getMemRef(),
-                         AccessKind::Read, loadOp.getAffineMap());
-  });
-  func.walk([&](affine::AffineStoreOp storeOp) {
-    ++scop.affineStoreCount;
-    addAccessCentricStmt(scop, storeOp.getOperation(), storeOp.getMemRef(),
-                         AccessKind::MustWrite, storeOp.getAffineMap());
-  });
+  func.walk([&](affine::AffineForOp) { ++ctx.scop.affineForCount; });
+  func.walk([&](affine::AffineLoadOp) { ++ctx.scop.affineLoadCount; });
+  func.walk([&](affine::AffineStoreOp) { ++ctx.scop.affineStoreCount; });
 
-  return scop;
+  ctx.buildWriteRootedStatements();
+  ctx.buildAffineBlockStatements();
+  ctx.buildAccessCentricFallback();
+
+  return std::move(ctx.scop);
 }

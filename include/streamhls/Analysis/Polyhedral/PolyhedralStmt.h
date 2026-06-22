@@ -1,6 +1,8 @@
 #ifndef STREAMHLS_ANALYSIS_POLYHEDRAL_STMT_H
 #define STREAMHLS_ANALYSIS_POLYHEDRAL_STMT_H
 
+#include "mlir/Dialect/Affine/IR/AffineOps.h"
+#include "mlir/IR/Block.h"
 #include "mlir/IR/Operation.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralIds.h"
 #include "llvm/ADT/SmallVector.h"
@@ -11,8 +13,10 @@ namespace mlir {
 namespace streamhls {
 namespace polyhedral {
 
-enum class StmtKind {
+enum class StatementKind {
   AccessCentric,
+  WriteRooted,
+  AffineBlock,
   LoopNest,
   DFGNode,
   Unknown,
@@ -21,14 +25,24 @@ enum class StmtKind {
 struct PolyhedralStmt {
   StmtId stmtId = 0;
   std::string name;
+  StatementKind kind = StatementKind::Unknown;
   Operation *anchor = nullptr;
-  StmtKind kind = StmtKind::AccessCentric;
-  llvm::SmallVector<AccessId, 4> accessIds;
+  Operation *rootOp = nullptr;
+  Block *block = nullptr;
+  llvm::SmallVector<affine::AffineForOp, 6> loopBand;
+  llvm::SmallVector<AccessId, 8> accessIds;
   std::string domainText;
   std::string scheduleText;
+  unsigned lexicalOrder = 0;
 };
 
-const char *stringifyStmtKind(StmtKind kind);
+const char *stringifyStatementKind(StatementKind kind);
+
+// Backward-compatible alias used by earlier sidepath code.
+using StmtKind = StatementKind;
+inline const char *stringifyStmtKind(StatementKind kind) {
+  return stringifyStatementKind(kind);
+}
 
 } // namespace polyhedral
 } // namespace streamhls

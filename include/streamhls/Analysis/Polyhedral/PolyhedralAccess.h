@@ -34,6 +34,7 @@ struct PolyhedralAccess {
   std::string affineMapText;
   std::string domainText;
   std::string effectiveDomainText;
+  std::string relationText;
   std::string islRelationText;
 };
 

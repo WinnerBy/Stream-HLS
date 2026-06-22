@@ -1,0 +1,72 @@
+# Polyhedral MVP Implementation Spec (Repo Summary)
+
+Source: workspace `analysis_docs/24_polyhedral_mvp_implementation_spec.md`
+
+## Goal
+
+Explicit pass:
+
+```text
+streamhls-dump-polyhedral-info
+```
+
+Properties:
+
+- default pipeline unchanged;
+- HLS C unchanged;
+- no Pluto/OpenScop/CLooG/Polly high-level optimizer;
+- ISL via `PollyISL` + `isl/isl-noexceptions.h` when CMake option is on;
+- diagnostics only.
+
+## Phases
+
+### Phase 0/1
+
+CMake option `STREAMHLS_ENABLE_POLYHEDRAL=OFF`, pass registration, affine op counts.
+
+### Phase 2
+
+Stable ids, affine map dump, guard detection, Presburger domain text.
+
+### Phase 2.5
+
+Grouped `PolyhedralStmt`:
+
+```text
+default: write-rooted
+fallback: affine-block
+final fallback: access-centric
+```
+
+Dump stmt kind, domain, schedule, access list, lexical order.
+
+### Phase 3
+
+Real domain/relation extraction via `AffineMemAccess`:
+
+- `getOpIndexSet`
+- `MemRefAccess::getAccessRelation`
+
+ISL conversion API stubs; full relation conversion still pending.
+
+### Phase 4+
+
+Guarded reduction classes, union maps, dependence diagnostics, DFG/FIFO annotation.
+
+## Current Status
+
+Branch: `polyhedral-isl-mvp`
+
+Implemented:
+
+- `Analysis/Polyhedral/*`
+- grouped statement builder
+- human/json dump
+- ISL smoke when option on
+
+Verified:
+
+- default/off build
+- option-on ISL smoke `{ [i] : 0 <= i <= 3 }`
+- synthetic affine / two-store / affine.if
+- `gesummv`, `gemm` kernel MLIR smoke

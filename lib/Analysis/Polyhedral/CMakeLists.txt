@@ -1,6 +1,7 @@
 add_mlir_library(MLIR_StreamHLS_Polyhedral
   IslConversion.cpp
   PolyhedralAccess.cpp
+  PolyhedralAnalysisUtils.cpp
   PolyhedralDump.cpp
   PolyhedralIds.cpp
   PolyhedralScop.cpp
@@ -12,6 +13,7 @@ add_mlir_library(MLIR_StreamHLS_Polyhedral
   MLIRFuncDialect
   MLIRIR
   MLIRSupport
+  MLIR_StreamHLS_Support
 )
 
 if(STREAMHLS_ENABLE_POLYHEDRAL)

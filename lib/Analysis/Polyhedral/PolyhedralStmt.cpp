@@ -4,15 +4,19 @@ using namespace mlir;
 using namespace streamhls;
 using namespace polyhedral;
 
-const char *polyhedral::stringifyStmtKind(StmtKind kind) {
+const char *polyhedral::stringifyStatementKind(StatementKind kind) {
   switch (kind) {
-  case StmtKind::AccessCentric:
+  case StatementKind::AccessCentric:
     return "access-centric";
-  case StmtKind::LoopNest:
+  case StatementKind::WriteRooted:
+    return "write-rooted";
+  case StatementKind::AffineBlock:
+    return "affine-block";
+  case StatementKind::LoopNest:
     return "loop-nest";
-  case StmtKind::DFGNode:
+  case StatementKind::DFGNode:
     return "dfg-node";
-  case StmtKind::Unknown:
+  case StatementKind::Unknown:
     return "unknown";
   }
   return "unknown";
