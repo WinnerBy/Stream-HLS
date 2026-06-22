@@ -166,3 +166,18 @@ Cross-updates to sidepath topic docs (audit disclaimers)
 
 Polyhedral core audit and capability gap analysis. Default pipeline and HLS C
 unchanged.
+
+## Added/Updated Round 14
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h
+lib/Analysis/Polyhedral/PolyhedralDependenceDistance.cpp
+PolyhedralDataflowGraph: structured distance vector + ISL gates
+PolyhedralDump: distance.vector JSON/human + feature counters
+test/polyhedral_synthetic/distance_*.mlir
+scripts/run_polyhedral_sidepath*.sh (new synthetics)
+docs/polyhedral_sidepath/isl_backed_dependence_distance.md
+analysis_docs/40_isl_backed_dependence_distance.md
+```
+
+ISL-backed dependence distance extraction. Default pipeline and HLS C unchanged.

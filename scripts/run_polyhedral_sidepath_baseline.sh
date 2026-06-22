@@ -16,6 +16,9 @@ INPUT_LINALG_OPTS="source-kind=input-linalg prep-pipeline=streamhls-base-kernel-
 
 SYNTHETIC_KERNELS=(
   raw_producer_consumer
+  distance_constant_offset
+  distance_2d_constant
+  distance_unknown
   shared
   waw_two_writes
   war_read_write

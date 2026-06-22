@@ -83,3 +83,6 @@ comparison document. See `pdfg_comparison_and_hls_prep.md`.
 
 Round 13 audit: streamability/FIFO are diagnostic heuristics over text-parsed
 distance; see `polyhedral_core_audit.md`.
+
+Round 14: distance from ISL equality constraints (`isl_reparsed`); gates require
+ISL-backed distance for `streamable` / `fifo yes`.

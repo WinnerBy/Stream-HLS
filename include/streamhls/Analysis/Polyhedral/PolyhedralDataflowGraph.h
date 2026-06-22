@@ -1,6 +1,8 @@
 #ifndef STREAMHLS_ANALYSIS_POLYHEDRAL_DATAFLOW_GRAPH_H
 #define STREAMHLS_ANALYSIS_POLYHEDRAL_DATAFLOW_GRAPH_H
 
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
+
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
 
@@ -100,8 +102,12 @@ struct PolyhedralDataflowEdge {
   PolyhedralDistanceKind distanceKind = PolyhedralDistanceKind::Unknown;
   std::string distanceSummary;
   std::string scheduleDeltaSummary;
-  /// How distance was derived: "isl" (future), "text_fallback", or "unknown".
   std::string distanceSource = "unknown";
+  std::string distanceReason;
+  llvm::SmallVector<PolyhedralDistanceComponent, 4> distanceComponents;
+  bool distanceIsCompleteConstant = false;
+  bool distanceHasUnknown = false;
+  bool distanceIsIslBacked = false;
 
   PolyhedralFifoCandidate fifoCandidate = PolyhedralFifoCandidate::Unknown;
   std::string fifoReason;
@@ -143,6 +149,11 @@ struct PolyhedralDataflowFeatures {
   bool coverageComplete = false;
   unsigned fanoutEdgeCount = 0;
   unsigned estimatedFifoEdgeCount = 0;
+  unsigned islDistanceEdgeCount = 0;
+  unsigned islReparsedDistanceEdgeCount = 0;
+  unsigned textFallbackDistanceEdgeCount = 0;
+  unsigned completeConstantDistanceEdgeCount = 0;
+  unsigned unknownDistanceEdgeCount = 0;
   llvm::StringMap<unsigned> unsupportedReasonHistogram;
 };
 

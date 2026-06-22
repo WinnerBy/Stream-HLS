@@ -54,7 +54,8 @@ fi
 
 case "${MODE}" in
   synthetic)
-    for f in raw_producer_consumer shared waw_two_writes war_read_write \
+    for f in raw_producer_consumer distance_constant_offset distance_2d_constant \
+             distance_unknown shared waw_two_writes war_read_write \
              accumulator muladd_accumulator init_update_final \
              non_reduction_same_memref guarded_accumulator; do
       run_synthetic "${f}"
@@ -64,7 +65,8 @@ case "${MODE}" in
     run_bench "${MODE}"
     ;;
   all)
-    for f in raw_producer_consumer shared waw_two_writes war_read_write \
+    for f in raw_producer_consumer distance_constant_offset distance_2d_constant \
+             distance_unknown shared waw_two_writes war_read_write \
              accumulator muladd_accumulator init_update_final \
              non_reduction_same_memref guarded_accumulator; do
       run_synthetic "${f}"

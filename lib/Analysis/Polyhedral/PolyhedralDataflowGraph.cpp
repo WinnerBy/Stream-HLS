@@ -2,6 +2,7 @@
 
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 
@@ -105,12 +106,6 @@ struct EdgeAttributionResult {
   llvm::SmallVector<unsigned, 8> producerAccessInstanceIds;
   llvm::SmallVector<unsigned, 8> consumerAccessInstanceIds;
   std::string reason;
-};
-
-struct DistanceSummaryResult {
-  PolyhedralDistanceKind kind = PolyhedralDistanceKind::Unknown;
-  std::string summary;
-  std::string scheduleDelta;
 };
 
 struct WawHazardSummary {
@@ -375,123 +370,60 @@ splitRelationSegments(llvm::StringRef relationText) {
   return segments;
 }
 
-static llvm::StringRef extractDstTuple(llvm::StringRef segment) {
-  size_t arrow = segment.find("->");
-  if (arrow == llvm::StringRef::npos)
-    return segment;
-  llvm::StringRef rhs = segment.slice(arrow + 2, segment.size()).trim();
-  size_t open = rhs.find('[');
-  size_t close = rhs.find(']');
-  if (open == llvm::StringRef::npos || close == llvm::StringRef::npos ||
-      close <= open)
-    return llvm::StringRef();
-  return rhs.slice(open + 1, close);
+static PolyhedralDistanceKind distanceKindFromVector(
+    const PolyhedralDistanceVector &distance) {
+  if (distance.source == PolyhedralDistanceSource::Unavailable)
+    return PolyhedralDistanceKind::Unavailable;
+  if (distance.hasUnknown)
+    return PolyhedralDistanceKind::Unknown;
+  if (!distance.isCompleteConstant)
+    return PolyhedralDistanceKind::Unknown;
+
+  bool allZero = true;
+  bool anyNonZero = false;
+  for (const PolyhedralDistanceComponent &comp : distance.components) {
+    if (comp.kind == PolyhedralDistanceComponentKind::Symbolic)
+      return PolyhedralDistanceKind::Symbolic;
+    if (comp.kind == PolyhedralDistanceComponentKind::Unknown)
+      return PolyhedralDistanceKind::Unknown;
+    if (comp.kind == PolyhedralDistanceComponentKind::Constant && comp.value != 0)
+      anyNonZero = true;
+    if (comp.value != 0)
+      allZero = false;
+  }
+  if (allZero)
+    return PolyhedralDistanceKind::SameIteration;
+  if (anyNonZero)
+    return PolyhedralDistanceKind::Constant;
+  return PolyhedralDistanceKind::Unknown;
 }
 
-static std::optional<int64_t> parseConstantOffset(llvm::StringRef assignment) {
-  assignment = assignment.trim();
-  size_t eq = assignment.find('=');
-  if (eq == llvm::StringRef::npos)
-    return std::nullopt;
-  llvm::StringRef lhs = assignment.slice(0, eq).trim();
-  llvm::StringRef rhs = assignment.slice(eq + 1, assignment.size()).trim();
-  if (!lhs.ends_with("'"))
-    return std::nullopt;
-  llvm::StringRef base = lhs.drop_back().trim();
-
-  if (rhs == base)
-    return 0;
-
-  if (rhs.starts_with(base)) {
-    llvm::StringRef tail = rhs.drop_front(base.size()).trim();
-    if (tail.starts_with("+")) {
-      int64_t offset = 0;
-      if (!tail.drop_front().trim().getAsInteger(10, offset))
-        return offset;
-    }
-  }
-
-  if (rhs.ends_with(base)) {
-    llvm::StringRef head = rhs.drop_back(base.size()).trim();
-    if (head.ends_with("+")) {
-      int64_t offset = 0;
-      if (!head.drop_back().trim().getAsInteger(10, offset))
-        return offset;
-    }
-  }
-
-  return std::nullopt;
+static void applyDistanceToEdge(PolyhedralDataflowEdge &edge,
+                                const PolyhedralDistanceVector &distance) {
+  edge.distanceSource = stringifyDistanceSource(distance.source);
+  edge.distanceKind = distanceKindFromVector(distance);
+  edge.distanceSummary = distance.summary;
+  edge.scheduleDeltaSummary = distance.scheduleDelta;
+  edge.distanceReason = distance.reason;
+  edge.distanceComponents = distance.components;
+  edge.distanceIsCompleteConstant = distance.isCompleteConstant;
+  edge.distanceHasUnknown = distance.hasUnknown;
+  edge.distanceIsIslBacked = isIslBackedDistanceSource(edge.distanceSource);
 }
 
-static DistanceSummaryResult
-summarizeDependenceDistance(llvm::StringRef relationText) {
-  DistanceSummaryResult result;
-  result.kind = PolyhedralDistanceKind::Unknown;
-  result.summary = "could not extract affine distance summary";
-  result.scheduleDelta = "unknown";
+static bool edgeHasIslBackedCompleteDistance(const PolyhedralDataflowEdge &edge) {
+  return edge.distanceIsIslBacked && edge.distanceIsCompleteConstant &&
+         !edge.distanceHasUnknown;
+}
 
-  if (!relationNonEmpty(relationText)) {
-    result.kind = PolyhedralDistanceKind::Unavailable;
-    result.summary = "empty dependence relation";
-    result.scheduleDelta = "unavailable";
-    return result;
+static bool edgeHasSameIterationDistance(const PolyhedralDataflowEdge &edge) {
+  if (!edgeHasIslBackedCompleteDistance(edge))
+    return false;
+  for (const PolyhedralDistanceComponent &comp : edge.distanceComponents) {
+    if (comp.kind != PolyhedralDistanceComponentKind::Zero)
+      return false;
   }
-
-  llvm::StringRef dstTuple = extractDstTuple(relationText);
-  if (dstTuple.empty()) {
-    result.summary = "could not parse destination tuple for distance summary";
-    return result;
-  }
-
-  llvm::SmallVector<llvm::StringRef, 4> assignments;
-  dstTuple.split(assignments, ',');
-  bool sawAssignment = false;
-  bool allSameIteration = true;
-  std::optional<int64_t> firstNonZeroOffset;
-
-  for (llvm::StringRef assignment : assignments) {
-    assignment = assignment.trim();
-    if (!assignment.contains('='))
-      continue;
-    sawAssignment = true;
-    std::optional<int64_t> offset = parseConstantOffset(assignment);
-    if (!offset) {
-      allSameIteration = false;
-      continue;
-    }
-    if (*offset == 0)
-      continue;
-    allSameIteration = false;
-    if (!firstNonZeroOffset)
-      firstNonZeroOffset = *offset;
-    else if (*firstNonZeroOffset != *offset) {
-      result.kind = PolyhedralDistanceKind::Symbolic;
-      result.summary = "mixed constant offsets across dimensions";
-      result.scheduleDelta = "symbolic";
-      return result;
-    }
-  }
-
-  if (!sawAssignment) {
-    result.summary = "destination tuple has no index equalities";
-    return result;
-  }
-
-  if (allSameIteration) {
-    result.kind = PolyhedralDistanceKind::SameIteration;
-    result.summary = "same iteration indices";
-    result.scheduleDelta = "lexical order only or same loop iteration";
-    return result;
-  }
-
-  if (firstNonZeroOffset) {
-    result.kind = PolyhedralDistanceKind::Constant;
-    result.summary = "+" + std::to_string(*firstNonZeroOffset) + " in dimension 0";
-    result.scheduleDelta = "positive_constant";
-    return result;
-  }
-
-  return result;
+  return !edge.distanceComponents.empty();
 }
 
 static WawHazardSummary buildWawHazardSummary(
@@ -671,12 +603,29 @@ static void classifyFifoOpportunity(PolyhedralDataflowEdge &edge,
     return;
   }
 
-  if (edge.distanceKind == PolyhedralDistanceKind::SameIteration &&
+  if (edgeHasSameIterationDistance(edge) &&
       edge.attributionStatus == PolyhedralEdgeAttributionStatus::Exact &&
       edge.streamability == PolyhedralStreamability::Streamable) {
     setFifo(PolyhedralFifoCandidate::Yes, "1",
-            "complete RAW with exact memref and same-iteration distance "
-            "(distance source=text_fallback; depth=1 heuristic)");
+            "complete RAW with ISL-backed same-iteration distance "
+            "(depth=1 heuristic)");
+    return;
+  }
+
+  if (edgeHasIslBackedCompleteDistance(edge) &&
+      edge.distanceKind == PolyhedralDistanceKind::Constant &&
+      edge.attributionStatus == PolyhedralEdgeAttributionStatus::Exact &&
+      edge.streamability == PolyhedralStreamability::MaybeStreamable) {
+    setFifo(PolyhedralFifoCandidate::Yes, edge.distanceSummary,
+            "complete RAW with ISL-backed constant distance vector");
+    return;
+  }
+
+  if (!edge.distanceIsIslBacked &&
+      (edge.distanceKind == PolyhedralDistanceKind::SameIteration ||
+       edge.distanceKind == PolyhedralDistanceKind::Constant)) {
+    setFifo(PolyhedralFifoCandidate::Maybe, "unknown",
+            "text fallback distance cannot justify direct FIFO yes");
     return;
   }
 
@@ -708,12 +657,9 @@ static void finalizeEdge(PolyhedralDataflowEdge &edge,
                          const PolyhedralScop &scop,
                          const PolyhedralDataflowGraph &graph,
                          const WawHazardSummary &hazards) {
-  DistanceSummaryResult distance = summarizeDependenceDistance(edge.relationText);
-  edge.distanceKind = distance.kind;
-  edge.distanceSummary = distance.summary;
-  edge.scheduleDeltaSummary = distance.scheduleDelta;
-  edge.distanceSource =
-      relationNonEmpty(edge.relationText) ? "text_fallback" : "unknown";
+  PolyhedralDistanceVector distance =
+      computeDependenceDistanceVector(edge.relationText);
+  applyDistanceToEdge(edge, distance);
 
   if (edgeHasWawHazard(edge, hazards))
     edge.hasUnsupported = true;
@@ -990,6 +936,17 @@ static void computeFeatures(PolyhedralDataflowGraph &graph,
 
     if (edge.requiresBroadcast)
       ++features.fanoutEdgeCount;
+
+    if (edge.distanceSource == "isl")
+      ++features.islDistanceEdgeCount;
+    else if (edge.distanceSource == "isl_reparsed")
+      ++features.islReparsedDistanceEdgeCount;
+    else if (edge.distanceSource == "text_fallback")
+      ++features.textFallbackDistanceEdgeCount;
+    if (edge.distanceIsCompleteConstant)
+      ++features.completeConstantDistanceEdgeCount;
+    if (edge.distanceHasUnknown || edge.distanceKind == PolyhedralDistanceKind::Unknown)
+      ++features.unknownDistanceEdgeCount;
   }
 
   for (const auto &entry : scop.coverage.unsupportedReasonHistogram)
@@ -1024,9 +981,17 @@ mlir::streamhls::polyhedral::classifyStreamability(
       return PolyhedralStreamability::MaybeStreamable;
     if (edge.hasGuard)
       return PolyhedralStreamability::MaybeStreamable;
-    if (edge.distanceKind == PolyhedralDistanceKind::SameIteration &&
+    if (!edge.distanceIsIslBacked) {
+      if (edge.distanceSource == "text_fallback")
+        return PolyhedralStreamability::MaybeStreamable;
+      return PolyhedralStreamability::MaybeStreamable;
+    }
+    if (edgeHasSameIterationDistance(edge) &&
         edge.attributionStatus == PolyhedralEdgeAttributionStatus::Exact)
       return PolyhedralStreamability::Streamable;
+    if (edgeHasIslBackedCompleteDistance(edge) &&
+        edge.attributionStatus == PolyhedralEdgeAttributionStatus::Exact)
+      return PolyhedralStreamability::MaybeStreamable;
     if (edge.attributionStatus == PolyhedralEdgeAttributionStatus::Exact)
       return PolyhedralStreamability::MaybeStreamable;
     return PolyhedralStreamability::MaybeStreamable;

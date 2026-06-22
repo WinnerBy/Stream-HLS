@@ -83,3 +83,4 @@ Round 10: partition opportunity diagnostics and DSE feature export (`dump-partit
 Round 11: PDFG vs Stream-HLS/codo comparison and optional HLS prep plan (`dump-hls-prep-plan`).
 Round 12: JSON sidecar schema v1 (`schema_version=1`), `sidecar-output`, baseline sweep script.
 Round 13: polyhedral core audit; see `polyhedral_core_audit.md` and workspace `39_polyhedral_core_audit_and_gap_analysis.md`.
+Round 14: ISL-backed dependence distance; see `isl_backed_dependence_distance.md`.

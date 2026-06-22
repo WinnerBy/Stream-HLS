@@ -3,6 +3,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
@@ -49,6 +50,66 @@ static void printJsonString(llvm::StringRef value, llvm::raw_ostream &os) {
       os << c;
   }
   os << "\"";
+}
+
+static void printDistanceHuman(const PolyhedralDataflowEdge &edge,
+                               llvm::raw_ostream &os) {
+  os << "        distance:\n";
+  os << "          kind: " << stringifyDistanceKind(edge.distanceKind) << "\n";
+  os << "          source: " << edge.distanceSource << "\n";
+  os << "          complete_constant: "
+     << (edge.distanceIsCompleteConstant ? "true" : "false") << "\n";
+  os << "          has_unknown: " << (edge.distanceHasUnknown ? "true" : "false")
+     << "\n";
+  os << "          isl_backed: " << (edge.distanceIsIslBacked ? "true" : "false")
+     << "\n";
+  os << "          summary: " << edge.distanceSummary << "\n";
+  os << "          schedule_delta: " << edge.scheduleDeltaSummary << "\n";
+  if (!edge.distanceReason.empty())
+    os << "          reason: " << edge.distanceReason << "\n";
+  os << "          vector:\n";
+  for (const PolyhedralDistanceComponent &comp : edge.distanceComponents) {
+    os << "            - dim: " << comp.dim
+       << "\n              kind: "
+       << stringifyDistanceComponentKind(comp.kind) << "\n";
+    if (comp.kind == PolyhedralDistanceComponentKind::Constant ||
+        comp.kind == PolyhedralDistanceComponentKind::Zero)
+      os << "              value: " << comp.value << "\n";
+    if (!comp.expression.empty())
+      os << "              expression: " << comp.expression << "\n";
+  }
+}
+
+static void printDistanceJson(const PolyhedralDataflowEdge &edge,
+                              llvm::raw_ostream &os) {
+  os << "\"distance\": {\"kind\": ";
+  printJsonString(stringifyDistanceKind(edge.distanceKind), os);
+  os << ", \"source\": ";
+  printJsonString(edge.distanceSource, os);
+  os << ", \"complete_constant\": "
+     << (edge.distanceIsCompleteConstant ? "true" : "false")
+     << ", \"has_unknown\": " << (edge.distanceHasUnknown ? "true" : "false")
+     << ", \"isl_backed\": " << (edge.distanceIsIslBacked ? "true" : "false")
+     << ", \"summary\": ";
+  printJsonString(edge.distanceSummary, os);
+  os << ", \"schedule_delta\": ";
+  printJsonString(edge.scheduleDeltaSummary, os);
+  os << ", \"reason\": ";
+  printJsonString(edge.distanceReason, os);
+  os << ", \"vector\": [";
+  for (auto pair : llvm::enumerate(edge.distanceComponents)) {
+    const PolyhedralDistanceComponent &comp = pair.value();
+    if (pair.index())
+      os << ", ";
+    os << "{\"dim\": " << comp.dim << ", \"kind\": ";
+    printJsonString(stringifyDistanceComponentKind(comp.kind), os);
+    os << ", \"value\": " << comp.value << ", \"expression\": ";
+    printJsonString(comp.expression, os);
+    os << ", \"reason\": ";
+    printJsonString(comp.reason, os);
+    os << "}";
+  }
+  os << "]}";
 }
 
 static void printInternalOps(const PolyhedralStmt &stmt, llvm::raw_ostream &os) {
@@ -301,11 +362,7 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
     os << "\n          consumer_access_instances:";
     printUnsignedList(edge.consumerAccessInstanceIds, os);
     os << "\n          reason: " << edge.attributionReason << "\n";
-    os << "        distance:\n";
-    os << "          kind: " << stringifyDistanceKind(edge.distanceKind) << "\n";
-    os << "          summary: " << edge.distanceSummary << "\n";
-    os << "          schedule_delta: " << edge.scheduleDeltaSummary << "\n";
-    os << "          source: " << edge.distanceSource << "\n";
+    printDistanceHuman(edge, os);
     os << "        streamability:\n";
     os << "          classification: "
        << stringifyStreamability(edge.streamability) << "\n";
@@ -462,15 +519,9 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
     printUnsignedListJson(edge.consumerAccessInstanceIds, os);
     os << "], \"reason\": ";
     printJsonString(edge.attributionReason, os);
-    os << "}, \"distance\": {\"kind\": ";
-    printJsonString(stringifyDistanceKind(edge.distanceKind), os);
-    os << ", \"summary\": ";
-    printJsonString(edge.distanceSummary, os);
-    os << ", \"schedule_delta\": ";
-    printJsonString(edge.scheduleDeltaSummary, os);
-    os << ", \"source\": ";
-    printJsonString(edge.distanceSource, os);
-    os << "}, \"streamability\": {\"classification\": ";
+    os << "}, ";
+    printDistanceJson(edge, os);
+    os << ", \"streamability\": {\"classification\": ";
     printJsonString(stringifyStreamability(edge.streamability), os);
     os << ", \"reason\": ";
     printJsonString(edge.streamabilityReason, os);
@@ -548,6 +599,16 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
      << features.wawHazardCandidateCount
      << ",\n      \"multi_writer_memref_count\": "
      << features.multiWriterMemrefCount
+     << ",\n      \"isl_distance_edge_count\": "
+     << features.islDistanceEdgeCount
+     << ",\n      \"isl_reparsed_distance_edge_count\": "
+     << features.islReparsedDistanceEdgeCount
+     << ",\n      \"text_fallback_distance_edge_count\": "
+     << features.textFallbackDistanceEdgeCount
+     << ",\n      \"complete_constant_distance_edge_count\": "
+     << features.completeConstantDistanceEdgeCount
+     << ",\n      \"unknown_distance_edge_count\": "
+     << features.unknownDistanceEdgeCount
      << ",\n      \"unsupported_reasons\": {";
   for (auto it = features.unsupportedReasonHistogram.begin();
        it != features.unsupportedReasonHistogram.end(); ++it) {
@@ -731,6 +792,14 @@ static void printDseFeaturesHuman(const PolyhedralDseFeatures &features,
   os << "    fanout_edge_count: " << features.fanoutEdgeCount << "\n";
   os << "    waw_hazard_candidate_count: "
      << features.wawHazardCandidateCount << "\n";
+  os << "    isl_distance_edge_count: " << features.islDistanceEdgeCount
+     << "\n";
+  os << "    text_fallback_distance_edge_count: "
+     << features.textFallbackDistanceEdgeCount << "\n";
+  os << "    complete_constant_distance_edge_count: "
+     << features.completeConstantDistanceEdgeCount << "\n";
+  os << "    unknown_distance_edge_count: "
+     << features.unknownDistanceEdgeCount << "\n";
   const auto &parts = features.partitionOpportunities;
   os << "    partition_opportunity_counts:\n";
   os << "      split_producer_consumer: " << parts.splitProducerConsumer
@@ -838,6 +907,14 @@ static void printDseFeaturesJson(const PolyhedralDseFeatures &features,
      << ",\n    \"fanout_edge_count\": " << features.fanoutEdgeCount
      << ",\n    \"waw_hazard_candidate_count\": "
      << features.wawHazardCandidateCount
+     << ",\n    \"isl_distance_edge_count\": "
+     << features.islDistanceEdgeCount
+     << ",\n    \"text_fallback_distance_edge_count\": "
+     << features.textFallbackDistanceEdgeCount
+     << ",\n    \"complete_constant_distance_edge_count\": "
+     << features.completeConstantDistanceEdgeCount
+     << ",\n    \"unknown_distance_edge_count\": "
+     << features.unknownDistanceEdgeCount
      << ",\n    \"partition_opportunity_counts\": {"
      << "\"split_producer_consumer\": " << parts.splitProducerConsumer
      << ", \"keep_fused\": " << parts.keepFused

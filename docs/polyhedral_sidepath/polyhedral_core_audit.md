@@ -15,7 +15,7 @@ Full report (workspace):
 | Kernel-specific production logic | **None found** |
 | ISL usage | RAW/WAR flow + constraint conversion are ISL-backed; PDFG distance/FIFO/partition use **text_fallback** on serialized relations |
 | WAW dependence | **Stub** — structural multi-writer hazards only |
-| High-confidence labels | FIFO `yes`, streamable, partition `high` require scrutiny; Round 13 adds `distanceSource=text_fallback` and downgrades some claims |
+| High-confidence labels | FIFO `yes`, streamable, partition `high` require ISL-backed distance (Round 14) |
 | Recommended next round | **ISL-backed dependence distance extraction** |
 
 ## Round 13 conservative fixes

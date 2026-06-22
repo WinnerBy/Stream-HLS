@@ -69,3 +69,6 @@ Round 12: FIFO counts are exported in stable JSON `fifo_summary` blocks. See
 
 Round 13 audit: distance uses `source=text_fallback`; fifo `yes` depth `"1"` is
 heuristic. See `polyhedral_core_audit.md`.
+
+Round 14: ISL constraint extraction (`isl_reparsed`) replaces text for most RAW
+edges; see `isl_backed_dependence_distance.md`.

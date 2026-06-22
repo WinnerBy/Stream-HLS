@@ -84,6 +84,10 @@ struct PolyhedralDseFeatures {
   unsigned partialSumStreamCandidateCount = 0;
   unsigned fanoutEdgeCount = 0;
   unsigned wawHazardCandidateCount = 0;
+  unsigned islDistanceEdgeCount = 0;
+  unsigned textFallbackDistanceEdgeCount = 0;
+  unsigned completeConstantDistanceEdgeCount = 0;
+  unsigned unknownDistanceEdgeCount = 0;
   PolyhedralPartitionOpportunityCounts partitionOpportunities;
   llvm::StringMap<unsigned> unsupportedReasonHistogram;
 };

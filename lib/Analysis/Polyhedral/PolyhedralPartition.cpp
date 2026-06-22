@@ -183,9 +183,13 @@ mlir::streamhls::polyhedral::detectPolyhedralPartitionOpportunities(
            edge.fifoCandidate == PolyhedralFifoCandidate::Maybe)) {
         PolyhedralPartitionConfidence conf = PolyhedralPartitionConfidence::Low;
         if (edge.fifoCandidate == PolyhedralFifoCandidate::Yes && !edge.hasGuard &&
-            !edge.requiresBroadcast &&
-            edge.distanceSource != "text_fallback")
+            !edge.requiresBroadcast && edge.distanceIsIslBacked &&
+            edge.distanceIsCompleteConstant)
           conf = PolyhedralPartitionConfidence::High;
+        else if (edge.fifoCandidate == PolyhedralFifoCandidate::Yes &&
+                 !edge.hasGuard && !edge.requiresBroadcast &&
+                 edge.distanceIsIslBacked)
+          conf = PolyhedralPartitionConfidence::Medium;
         else if (edge.fifoCandidate == PolyhedralFifoCandidate::Yes &&
                  !edge.hasGuard && !edge.requiresBroadcast)
           conf = PolyhedralPartitionConfidence::Medium;
@@ -356,6 +360,12 @@ PolyhedralDseFeatures mlir::streamhls::polyhedral::computePolyhedralDseFeatures(
         pdfg.partialSumStreamCandidateCount;
     features.fanoutEdgeCount = pdfg.fanoutEdgeCount;
     features.wawHazardCandidateCount = pdfg.wawHazardCandidateCount;
+    features.islDistanceEdgeCount =
+        pdfg.islDistanceEdgeCount + pdfg.islReparsedDistanceEdgeCount;
+    features.textFallbackDistanceEdgeCount = pdfg.textFallbackDistanceEdgeCount;
+    features.completeConstantDistanceEdgeCount =
+        pdfg.completeConstantDistanceEdgeCount;
+    features.unknownDistanceEdgeCount = pdfg.unknownDistanceEdgeCount;
     for (const auto &entry : pdfg.unsupportedReasonHistogram)
       features.unsupportedReasonHistogram[entry.first()] = entry.second;
   }
