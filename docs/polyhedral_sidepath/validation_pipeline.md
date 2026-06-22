@@ -119,6 +119,9 @@ Under `test/polyhedral_synthetic/`:
 
 | File | Purpose |
 | --- | --- |
+| `raw_producer_consumer.mlir` | RAW producer-consumer dependence |
+| `waw_two_writes.mlir` | WAW write-only scop |
+| `war_read_write.mlir` | WAR read-then-write |
 | `simple.mlir` | constant-bound affine, real ISL unions |
 | `symbol.mlir` | symbol parameter domain (`p0`) |
 | `shared.mlir` | two stores sharing one load diagnostic |
@@ -130,5 +133,5 @@ Under `test/polyhedral_synthetic/`:
   `<unavailable: local/floordiv dims not supported: numLocals=...>`
 - Complex mod/floordiv in polybench kernels may leave some access maps unavailable
 - Shared loads: each statement gets its own read instance; diagnostics list all instances
-- Flow smoke (`--compute-deps`): optional ISL union flow call, not formal RAW/WAR/WAW
+- Dependence diagnostics (`--compute-deps`): RAW complete; WAR experimental; WAW deferred
 - Default pipeline and HLS C emit unchanged

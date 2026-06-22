@@ -8,6 +8,20 @@ Source: workspace `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md`
 polyhedral-isl-mvp
 ```
 
+## Added/Updated Round 6
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralDependence.h
+lib/Analysis/Polyhedral/PolyhedralDependence.cpp
+PolyhedralScop: dependences member
+PolyhedralDump: dependences human/json sections
+test/polyhedral_synthetic/raw_producer_consumer.mlir
+test/polyhedral_synthetic/waw_two_writes.mlir
+test/polyhedral_synthetic/war_read_write.mlir
+docs/polyhedral_sidepath/dependence_diagnostics.md
+analysis_docs/32_dependence_diagnostics_design.md
+```
+
 ## Added/Updated Round 5
 
 ```text

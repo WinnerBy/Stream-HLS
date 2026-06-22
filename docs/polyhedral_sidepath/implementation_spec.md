@@ -75,3 +75,4 @@ Verified:
 
 Round 4: real ISL unions, symbol support, shared-load diagnostics, `IslCtxOwner`.
 Round 5: per-statement access instances, coverage report.
+Round 6: coverage-aware dependence diagnostics (`compute-deps`), `PolyhedralDependence.h/cpp`.

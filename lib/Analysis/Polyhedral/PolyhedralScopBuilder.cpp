@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h"
 
 #include "llvm/ADT/DenseMap.h"
@@ -544,25 +545,8 @@ struct BuilderContext {
     mergeUnionStats(islScheduleUnion);
 
     if (options.computeFlowSmoke) {
-      bool incompleteUnions =
-          llvm::StringRef(scop.islReadUnionMapText).starts_with("<unavailable") ||
-          llvm::StringRef(scop.islWriteUnionMapText).starts_with("<unavailable") ||
-          scop.islUnionReadEntries == 0 || scop.islUnionWriteEntries == 0;
-      if (incompleteUnions) {
-        scop.flowSmokeStatus = "skipped due to incomplete union maps";
-      } else {
-        std::string status = computeFlowSmoke(scop.islReadUnionMapText,
-                                              scop.islWriteUnionMapText,
-                                              islCtx);
-        if (status == "unavailable") {
-          scop.flowSmokeStatus = "unavailable";
-        } else if (scop.coverage.skippedInstances > 0 ||
-                   scop.islUnionSkipped > 0) {
-          scop.flowSmokeStatus = "succeeded-with-skipped-inputs";
-        } else {
-          scop.flowSmokeStatus = status;
-        }
-      }
+      scop.dependences = computeDependenceDiagnostics(scop, islCtx);
+      scop.flowSmokeStatus = scop.dependences.raw.status;
     }
   }
 };

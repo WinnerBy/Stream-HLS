@@ -37,4 +37,4 @@ Human/json `coverage:` section reports instance conversion metrics.
 
 ## Boundaries
 
-No formal dependence analysis yet. Default pipeline / HLS C unchanged.
+Round 6: coverage-aware dependence diagnostics (`compute-deps`). Default pipeline / HLS C unchanged.

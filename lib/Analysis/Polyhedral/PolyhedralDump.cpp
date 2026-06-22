@@ -1,6 +1,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDump.h"
 
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 
 using namespace mlir;
 using namespace streamhls;
@@ -105,6 +106,113 @@ static void printCoverageJson(const PolyhedralCoverage &cov,
   os << "}\n  },\n";
 }
 
+static void printDependenceResultHuman(llvm::StringRef label,
+                                       const PolyhedralDependenceResult &dep,
+                                       llvm::raw_ostream &os) {
+  os << "    " << label << ":\n";
+  os << "      status: " << dep.status << "\n";
+  os << "      completeness: "
+     << stringifyDependenceCompleteness(dep.completeness) << "\n";
+  os << "      relation: " << dep.relationText << "\n";
+  os << "      warnings:";
+  if (dep.warnings.empty())
+    os << " <none>";
+  else {
+    for (const std::string &warning : dep.warnings)
+      os << " " << warning;
+  }
+  os << "\n";
+}
+
+static void printDependencesHuman(const PolyhedralDependenceDiagnostics &deps,
+                                  bool computeDeps, llvm::raw_ostream &os) {
+  os << "  dependences:\n";
+  os << "    enabled: " << (computeDeps ? "true" : "false") << "\n";
+  if (!computeDeps)
+    return;
+
+  os << "    dependence_coverage:\n";
+  os << "      completeness: "
+     << stringifyDependenceCompleteness(deps.coverage.completeness) << "\n";
+  os << "      reason: " << deps.coverage.reason << "\n";
+  os << "      read_instances: " << deps.coverage.readInstances << "\n";
+  os << "      converted_read_instances: "
+     << deps.coverage.convertedReadInstances << "\n";
+  os << "      write_instances: " << deps.coverage.writeInstances << "\n";
+  os << "      converted_write_instances: "
+     << deps.coverage.convertedWriteInstances << "\n";
+  os << "      skipped_instances: " << deps.coverage.skippedInstances << "\n";
+  os << "      unsupported_reasons:";
+  if (deps.coverage.unsupportedReasons.empty())
+    os << " <none>";
+  else {
+    for (const auto &entry : deps.coverage.unsupportedReasons)
+      os << " " << entry.first << ": " << entry.second;
+  }
+  os << "\n";
+
+  printDependenceResultHuman("raw", deps.raw, os);
+  printDependenceResultHuman("war", deps.war, os);
+  printDependenceResultHuman("waw", deps.waw, os);
+}
+
+static void printDependenceResultJson(llvm::StringRef label,
+                                      const PolyhedralDependenceResult &dep,
+                                      llvm::raw_ostream &os) {
+  os << "    \"" << label << "\": {\n";
+  os << "      \"status\": ";
+  printJsonString(dep.status, os);
+  os << ",\n      \"completeness\": ";
+  printJsonString(stringifyDependenceCompleteness(dep.completeness), os);
+  os << ",\n      \"relation\": ";
+  printJsonString(dep.relationText, os);
+  os << ",\n      \"warnings\": [";
+  for (auto it = dep.warnings.begin(); it != dep.warnings.end(); ++it) {
+    if (it != dep.warnings.begin())
+      os << ", ";
+    printJsonString(*it, os);
+  }
+  os << "]\n    }";
+}
+
+static void printDependencesJson(const PolyhedralDependenceDiagnostics &deps,
+                                 bool computeDeps, llvm::raw_ostream &os) {
+  os << "  \"dependences\": {\n";
+  os << "    \"enabled\": " << (computeDeps ? "true" : "false");
+  if (!computeDeps) {
+    os << "\n  },\n";
+    return;
+  }
+  os << ",\n    \"dependence_coverage\": {\n";
+  os << "      \"completeness\": ";
+  printJsonString(stringifyDependenceCompleteness(deps.coverage.completeness),
+                  os);
+  os << ",\n      \"reason\": ";
+  printJsonString(deps.coverage.reason, os);
+  os << ",\n      \"read_instances\": " << deps.coverage.readInstances
+     << ",\n      \"converted_read_instances\": "
+     << deps.coverage.convertedReadInstances
+     << ",\n      \"write_instances\": " << deps.coverage.writeInstances
+     << ",\n      \"converted_write_instances\": "
+     << deps.coverage.convertedWriteInstances
+     << ",\n      \"skipped_instances\": " << deps.coverage.skippedInstances
+     << ",\n      \"unsupported_reasons\": {";
+  for (auto it = deps.coverage.unsupportedReasons.begin();
+       it != deps.coverage.unsupportedReasons.end(); ++it) {
+    if (it != deps.coverage.unsupportedReasons.begin())
+      os << ", ";
+    printJsonString(it->first, os);
+    os << ": " << it->second;
+  }
+  os << "}\n    },\n";
+  printDependenceResultJson("raw", deps.raw, os);
+  os << ",\n";
+  printDependenceResultJson("war", deps.war, os);
+  os << ",\n";
+  printDependenceResultJson("waw", deps.waw, os);
+  os << "\n  },\n";
+}
+
 } // namespace
 
 void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
@@ -184,6 +292,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   }
 
   printCoverageHuman(scop.coverage, os);
+  printDependencesHuman(scop.dependences, computeDeps, os);
 
   if (!scop.memrefs.empty()) {
     os << "  memref-table:\n";
@@ -356,6 +465,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   }
   os << "],\n";
   printCoverageJson(scop.coverage, os);
+  printDependencesJson(scop.dependences, computeDeps, os);
   os << "  \"original_accesses\": [\n";
   for (auto pair : llvm::enumerate(scop.originalAccesses)) {
     const auto &original = pair.value();

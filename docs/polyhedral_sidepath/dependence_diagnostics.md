@@ -1,0 +1,55 @@
+# Dependence Diagnostics (Repo Summary)
+
+Source: workspace `analysis_docs/32_dependence_diagnostics_design.md`
+
+## Enable
+
+```text
+-streamhls-dump-polyhedral-info='compute-deps=true'
+```
+
+Requires `STREAMHLS_ENABLE_POLYHEDRAL=ON` build.
+
+## Output
+
+```text
+dependences:
+  enabled: true
+  dependence_coverage: ...
+  raw:   status / relation / warnings
+  war:   status / relation / warnings  (experimental)
+  waw:   status / relation / warnings  (deferred)
+```
+
+JSON dump mirrors the same structure under `"dependences"`.
+
+## Implementation
+
+| File | Role |
+| --- | --- |
+| `PolyhedralDependence.h` | `DependenceKind`, `PolyhedralDependenceResult`, diagnostics container |
+| `PolyhedralDependence.cpp` | ISL flow, coverage gate, per-kind completeness |
+| `PolyhedralScop.h` | `dependences` member |
+| `PolyhedralDump.cpp` | human/json sections |
+
+## ISL APIs
+
+```text
+isl_union_access_info_from_sink
+isl_union_access_info_set_must_source
+isl_union_access_info_set_schedule_map
+isl_union_access_info_compute_flow
+isl_union_flow_get_must_dependence
+```
+
+## Status (Round 6)
+
+| Kind | Status |
+| --- | --- |
+| RAW | complete when coverage complete |
+| WAR | experimental partial via reversed flow |
+| WAW | experimental-unavailable (ISL hang avoided) |
+
+## Boundaries
+
+Diagnostics only. Default pipeline and HLS C unchanged.

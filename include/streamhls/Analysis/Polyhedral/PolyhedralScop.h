@@ -4,6 +4,7 @@
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralCoverage.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 #include "llvm/ADT/SmallVector.h"
 
@@ -35,6 +36,7 @@ struct PolyhedralScop {
   llvm::SmallVector<std::string, 4> sharedLoadDiagnostics;
   llvm::SmallVector<std::string, 8> scopSymbolNames;
   PolyhedralCoverage coverage;
+  PolyhedralDependenceDiagnostics dependences;
 
   std::string unionDomainText;
   std::string readUnionMapText;

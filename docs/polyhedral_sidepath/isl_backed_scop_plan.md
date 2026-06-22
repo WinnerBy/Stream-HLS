@@ -19,7 +19,7 @@ scop union domain/read/write/schedule
 - Locals: precise `<unavailable: local/floordiv dims not supported: numLocals=N>`
 - Guarded accesses: ISL via merged domain/relation
 - Real `isl_union_set` / `isl_union_map` merge
-- Optional flow smoke: `--compute-deps`
+- Dependence diagnostics: `--compute-deps` (RAW complete; WAR experimental; WAW deferred)
 
 ## Validation
 
@@ -30,3 +30,4 @@ See `validation_pipeline.md`.
 Default pipeline / HLS C unchanged.
 
 Instance-based unions and coverage report (Round 5).
+Dependence diagnostics (Round 6): see `dependence_diagnostics.md`.
