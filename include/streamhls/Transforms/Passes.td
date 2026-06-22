@@ -118,6 +118,25 @@ def PrintDataflowGraph : Pass<"streamhls-print-dataflow-graph", "func::FuncOp"> 
   let dependentDialects = ["mlir::streamhls::dataflow::DataflowDialect"];
 }
 
+def DumpPolyhedralInfo : Pass<"streamhls-dump-polyhedral-info", "func::FuncOp"> {
+  let summary = "Dump polyhedral sidepath diagnostics";
+  let constructor = "mlir::streamhls::createDumpPolyhedralInfoPass()";
+
+  let options = [
+    Option<"dumpFile", "dump-file", "std::string",
+           /*default=*/"\"\"", "Optional output file path">,
+    Option<"format", "format", "std::string",
+           /*default=*/"\"human\"", "Dump format: human or json">,
+    Option<"stageName", "stage-name", "std::string",
+           /*default=*/"\"unspecified\"", "Pipeline stage label">,
+    Option<"withDfg", "with-dfg", "bool",
+           /*default=*/"false", "Reserve DFG mapping diagnostics for future use">,
+    Option<"computeDeps", "compute-deps", "bool",
+           /*default=*/"false", "Reserve ISL flow dependence diagnostics for future use">
+  ];
+  let dependentDialects = ["mlir::affine::AffineDialect"];
+}
+
 def NodeGraphPipelining : Pass<"streamhls-graph-node-pipelining", "func::FuncOp"> {
   let summary = "Graph node pipelining";
   let constructor = "mlir::streamhls::createNodeGraphPipeliningPass()";

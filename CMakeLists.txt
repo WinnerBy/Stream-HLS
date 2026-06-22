@@ -18,6 +18,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED YES)
 
 project(streamhls LANGUAGES CXX C)
 
+option(STREAMHLS_ENABLE_POLYHEDRAL
+       "Enable experimental Stream-HLS polyhedral/ISL sidepath analysis" OFF)
+
 # ================= MLIR/LLVM Configurations =================
 find_package(MLIR REQUIRED CONFIG)
 find_package(LLVM REQUIRED CONFIG)
