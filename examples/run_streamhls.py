@@ -13,7 +13,7 @@ args = parser.parse_args()
 
 tilelimit=10
 timelimit=20
-dsps=2560*3
+dsps=900
 # bufferize function arguments flag
 bufferize=0
 # minimize_on_chip_buffers function arguments flag
@@ -58,9 +58,9 @@ cmd = f'python streamhls_pipeline.py \
   --dsps={dsps} \
   --tilelimit={tilelimit} \
   --timelimit={timelimit} \
-  --bufferize={bufferize}\
-  --minimize-on-chip-buffers={minimize_on_chip_buffers}\
-  --debug={dbg_point}\
+  --bufferize={bufferize} \
+  --minimize-on-chip-buffers={minimize_on_chip_buffers} \
+  --debug={dbg_point} \
   --compile_only={compile_only}'
 os.system(cmd)
 print(f'Finished {kernel}...')

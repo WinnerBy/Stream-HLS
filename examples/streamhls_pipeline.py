@@ -57,6 +57,9 @@ conv = args.conv
 minimize_on_chip_buffers = args.minimize_on_chip_buffers
 compile_only = args.compile_only
 
+# Always run csynth by default.
+csynth = 1
+
 config = {
   "Model": model,
   "Benchmark": bench,
@@ -107,6 +110,7 @@ logger.addHandler(fh)
 logger.addHandler(ch)
 
 def run_command(cmd):
+    logger.info(f'[CMD] {cmd}')
     result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
     if result.stdout:
         logger.info(result.stdout)
@@ -178,16 +182,47 @@ if compile_only == 0:
   logger.info(f'Generated HLS for {model}')
 
 # run csim
-# print(f'Compiling {model}...')
 logger.info(f'Compiling {model}...')
 cmd = f'export PRJ_PATH={prj_path}/hls\n'
 cmd += f'g++ {prj_path}/hls/src/{model}_tb.cpp {prj_path}/hls/src/{model}.cpp -lm -I${{XILINX_HLS}}/include -o {prj_path}/hls/{model}.bin\n'
 cmd += f'cd {prj_path}/hls/ && ./{model}.bin'
-run_command(cmd)
-# print(f'Running csim for {model}...')
-# print(f'Done!')
+ret = run_command(cmd)
+
 logger.info(f'Running csim for {model}...')
-logger.info(f'Success!')
+
+if ret != 0:
+  logger.error(f'g++ csim failed for {model}.')
+else:
+  logger.info(f'Success!')
+
+# run csynth using Vitis 2025.1 vitis-run
+csynth_report_path = None
+if csynth == 1:
+  logger.info(f'Running Vitis HLS csynth for {model}...')
+
+  hls_dir = prj_path / 'hls'
+
+  # The original hls.tcl expects:
+  #   argv[0] = model
+  #   argv[1] = run option, e.g. syn
+  #
+  # vitis-run 2025.1 does not support passing arbitrary Tcl argv directly.
+  # Therefore, generate a small wrapper Tcl that sets argv and sources hls.tcl.
+  wrapper_tcl = hls_dir / f'run_{model}_syn.tcl'
+  with open(wrapper_tcl, 'w') as f:
+    f.write(f'set argv [list {model} syn]\n')
+    f.write('source hls.tcl\n')
+
+  cmd = f'cd {hls_dir} && vitis-run --mode hls --tcl {wrapper_tcl.name}'
+  ret = run_command(cmd)
+
+  csynth_report_path = hls_dir / f'hls_{model}' / 'solution1' / 'syn' / 'report' / 'forward_csynth.rpt'
+
+  if ret != 0:
+    logger.error(f'Vitis HLS csynth failed for {model}.')
+  else:
+    logger.info(f'Vitis HLS csynth finished for {model}.')
+    logger.info(f'Expected csynth report: {csynth_report_path}')
 
 if compile_only == 0:
   report = {
