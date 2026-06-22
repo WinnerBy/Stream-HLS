@@ -41,3 +41,4 @@ Round 6: coverage-aware dependence diagnostics (`compute-deps`). Default pipelin
 Round 7: PDFG diagnostics consume the same access instances (`dump-dataflow-graph`).
 Round 8: PDFG edge attribution pairs producer/consumer access instances per memref.
 Round 9: backward slice and access instances feed reduction/accumulator classification.
+Round 11: access-instance attribution feeds optional HLS prep hints and JSON sidecar strategy.

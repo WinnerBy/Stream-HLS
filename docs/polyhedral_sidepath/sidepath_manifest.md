@@ -119,3 +119,18 @@ Unchanged. Prep uses explicit `streamhls-base-kernel-pipeline debug-point=4`.
 ## HLS C emit
 
 Unchanged.
+
+## Added/Updated Round 11
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h
+lib/Analysis/Polyhedral/PolyhedralHlsPrep.cpp
+PolyhedralScop: hlsPrepPlan
+Passes.td / DumpPolyhedralInfo.cpp: dump-hls-prep-plan option
+PolyhedralScopBuilder.cpp: build HLS prep plan only when explicitly requested
+PolyhedralDump.cpp: hls_preparation human/json section
+docs/polyhedral_sidepath/pdfg_comparison_and_hls_prep.md
+analysis_docs/37_pdfg_streamhls_codo_comparison_and_hls_prep.md
+```
+
+Default pipeline and HLS C emit unchanged.

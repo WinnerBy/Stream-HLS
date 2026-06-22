@@ -18,6 +18,7 @@ struct PolyhedralBuildOptions {
   bool computeFlowSmoke = false;
   bool dumpDataflowGraph = false;
   bool dumpPartitionOpportunities = false;
+  bool dumpHlsPrepPlan = false;
 };
 
 } // namespace polyhedral

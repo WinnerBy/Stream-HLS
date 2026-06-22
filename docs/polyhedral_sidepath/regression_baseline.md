@@ -12,7 +12,7 @@ Run from `Stream-HLS/`:
 Pass flags (via script):
 
 ```text
-compute-deps dump-dataflow-graph dump-partition-opportunities
+compute-deps dump-dataflow-graph dump-partition-opportunities dump-hls-prep-plan
 ```
 
 ## Expected patterns (representative)
@@ -27,5 +27,5 @@ compute-deps dump-dataflow-graph dump-partition-opportunities
 | waw_two_writes | avoid_partition |
 | gesummv/gemm | mix of isolate_reduction, memory_backed, split |
 
-Script prints key `polyhedral_dse_features` and `partition_opportunity_counts`
-lines only (no large dump files committed).
+Script prints key `polyhedral_dse_features`, `partition_opportunity_counts`, and
+`hls_preparation` lines only (no large dump files committed).

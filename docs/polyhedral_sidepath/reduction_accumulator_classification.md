@@ -45,3 +45,6 @@ Default pipeline and HLS C emit unchanged.
 Round 10: partition opportunity recommendations and `polyhedral_dse_features`
 export via `dump-partition-opportunities`. See
 `partition_opportunities_and_dse_export.md`.
+
+Round 11: reduction and partial-sum candidates feed optional HLS prep hints under
+`dump-hls-prep-plan`. See `pdfg_comparison_and_hls_prep.md`.

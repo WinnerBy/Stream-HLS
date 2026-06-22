@@ -3,6 +3,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 
@@ -853,12 +854,107 @@ static void printDseFeaturesJson(const PolyhedralDseFeatures &features,
   os << "}\n  },\n";
 }
 
+static void printHlsPrepHuman(const PolyhedralHlsPrepPlan &plan, bool enabled,
+                              llvm::raw_ostream &os) {
+  os << "  hls_preparation:\n";
+  os << "    enabled: " << (enabled ? "true" : "false") << "\n";
+  if (!enabled)
+    return;
+  os << "    overall_readiness: " << plan.overallReadiness << "\n";
+  os << "    recommended_outputs:";
+  if (plan.recommendedOutputs.empty())
+    os << " <none>";
+  else {
+    for (const std::string &output : plan.recommendedOutputs)
+      os << " " << output;
+  }
+  os << "\n";
+  os << "    strategy: " << plan.strategySummary << "\n";
+  os << "    comparison_readiness:\n";
+  os << "      streamhls_dfg_comparison: doc_only\n";
+  os << "      streamhls_reason: default DFG/FIFO construction is "
+        "transformation-coupled\n";
+  os << "      codo_comparison: doc_only\n";
+  os << "      codo_reason: external repository reviewed read-only\n";
+  os << "    hints:\n";
+  for (const PolyhedralHlsPrepHint &hint : plan.hints) {
+    os << "      - id: " << hint.hintId << "\n";
+    os << "        kind: " << hint.kind << "\n";
+    os << "        recommendation: " << hint.recommendation << "\n";
+    os << "        readiness: " << hint.readiness << "\n";
+    os << "        confidence: " << hint.confidence << "\n";
+    os << "        nodes:";
+    printUnsignedList(hint.nodeIds, os);
+    os << "\n        edges:";
+    printUnsignedList(hint.edgeIds, os);
+    os << "\n        memrefs:";
+    printUnsignedList(hint.memrefIds, os);
+    os << "\n        reductions:";
+    printUnsignedList(hint.reductionIds, os);
+    os << "\n        reason: " << hint.reason << "\n";
+  }
+}
+
+static void printHlsPrepJson(const PolyhedralHlsPrepPlan &plan, bool enabled,
+                             llvm::raw_ostream &os) {
+  os << "  \"hls_preparation\": {\n";
+  os << "    \"enabled\": " << (enabled ? "true" : "false");
+  if (!enabled) {
+    os << "\n  },\n";
+    return;
+  }
+  os << ",\n    \"overall_readiness\": ";
+  printJsonString(plan.overallReadiness, os);
+  os << ",\n    \"recommended_outputs\": [";
+  for (auto pair : llvm::enumerate(plan.recommendedOutputs)) {
+    if (pair.index() != 0)
+      os << ", ";
+    printJsonString(pair.value(), os);
+  }
+  os << "],\n    \"strategy\": ";
+  printJsonString(plan.strategySummary, os);
+  os << ",\n    \"comparison_readiness\": {";
+  os << "\"streamhls_dfg_comparison\": \"doc_only\", ";
+  os << "\"streamhls_reason\": ";
+  printJsonString("default DFG/FIFO construction is transformation-coupled", os);
+  os << ", \"codo_comparison\": \"doc_only\", \"codo_reason\": ";
+  printJsonString("external repository reviewed read-only", os);
+  os << "},\n    \"hints\": [\n";
+  for (auto pair : llvm::enumerate(plan.hints)) {
+    const PolyhedralHlsPrepHint &hint = pair.value();
+    os << "      {\"id\": " << hint.hintId << ", \"kind\": ";
+    printJsonString(hint.kind, os);
+    os << ", \"recommendation\": ";
+    printJsonString(hint.recommendation, os);
+    os << ", \"readiness\": ";
+    printJsonString(hint.readiness, os);
+    os << ", \"confidence\": ";
+    printJsonString(hint.confidence, os);
+    os << ", \"nodes\": [";
+    printUnsignedListJson(hint.nodeIds, os);
+    os << "], \"edges\": [";
+    printUnsignedListJson(hint.edgeIds, os);
+    os << "], \"memrefs\": [";
+    printUnsignedListJson(hint.memrefIds, os);
+    os << "], \"reductions\": [";
+    printUnsignedListJson(hint.reductionIds, os);
+    os << "], \"reason\": ";
+    printJsonString(hint.reason, os);
+    os << "}";
+    if (pair.index() + 1 != plan.hints.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "    ]\n  },\n";
+}
+
 } // namespace
 
 void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
                                          bool withDfg, bool computeDeps,
                                          bool dumpDataflowGraph,
                                          bool dumpPartitionOpportunities,
+                                         bool dumpHlsPrepPlan,
                                          llvm::raw_ostream &os) {
   os << "streamhls-dump-polyhedral-info\n";
   os << "  function: " << scop.functionName << "\n";
@@ -880,6 +976,8 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
      << (dumpDataflowGraph ? "requested" : "false") << "\n";
   os << "  dump-partition-opportunities: "
      << (dumpPartitionOpportunities ? "requested" : "false") << "\n";
+  os << "  dump-hls-prep-plan: "
+     << (dumpHlsPrepPlan ? "requested" : "false") << "\n";
   os << "  flow-smoke: " << scop.flowSmokeStatus << "\n";
   os << "  isl-smoke: " << getISLSmokeString() << "\n";
 
@@ -944,6 +1042,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   printPartitionOpportunitiesHuman(scop.partitionOpportunities,
                                    dumpPartitionOpportunities, os);
   printDseFeaturesHuman(scop.dseFeatures, dumpPartitionOpportunities, os);
+  printHlsPrepHuman(scop.hlsPrepPlan, dumpHlsPrepPlan, os);
 
   if (!scop.memrefs.empty()) {
     os << "  memref-table:\n";
@@ -1024,6 +1123,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
                                         bool withDfg, bool computeDeps,
                                         bool dumpDataflowGraph,
                                         bool dumpPartitionOpportunities,
+                                        bool dumpHlsPrepPlan,
                                         llvm::raw_ostream &os) {
   os << "{\n";
   os << "  \"pass\": \"streamhls-dump-polyhedral-info\",\n";
@@ -1055,6 +1155,8 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
      << (dumpDataflowGraph ? "true" : "false") << ",\n";
   os << "  \"dump_partition_opportunities_requested\": "
      << (dumpPartitionOpportunities ? "true" : "false") << ",\n";
+  os << "  \"dump_hls_prep_plan_requested\": "
+     << (dumpHlsPrepPlan ? "true" : "false") << ",\n";
   os << "  \"flow_smoke\": ";
   printJsonString(scop.flowSmokeStatus, os);
   os << ",\n";
@@ -1128,6 +1230,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   printPartitionOpportunitiesJson(scop.partitionOpportunities,
                                   dumpPartitionOpportunities, os);
   printDseFeaturesJson(scop.dseFeatures, dumpPartitionOpportunities, os);
+  printHlsPrepJson(scop.hlsPrepPlan, dumpHlsPrepPlan, os);
   os << "  \"original_accesses\": [\n";
   for (auto pair : llvm::enumerate(scop.originalAccesses)) {
     const auto &original = pair.value();

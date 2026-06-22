@@ -69,6 +69,7 @@ std::unique_ptr<Pass> createDumpPolyhedralInfoPass(
   bool computeDeps = false,
   bool dumpDataflowGraph = false,
   bool dumpPartitionOpportunities = false,
+  bool dumpHlsPrepPlan = false,
   std::string sourceKind = "unspecified",
   std::string prepPipeline = "",
   unsigned prepPassCount = 0,

@@ -80,3 +80,4 @@ Round 7: PDFG diagnostics (`dump-dataflow-graph`), streamability classification,
 Round 8: PDFG edge attribution, distance summary, FIFO opportunity estimates, WAW hazard candidates.
 Round 9: reduction/accumulator classification, update-op recognition, PDFG/FIFO annotation.
 Round 10: partition opportunity diagnostics and DSE feature export (`dump-partition-opportunities`).
+Round 11: PDFG vs Stream-HLS/codo comparison and optional HLS prep plan (`dump-hls-prep-plan`).

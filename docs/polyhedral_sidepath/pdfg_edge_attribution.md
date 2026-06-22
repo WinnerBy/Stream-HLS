@@ -60,3 +60,6 @@ Default pipeline and HLS C emit unchanged.
 
 Round 9: accumulator self-edges use `fifo_candidate=no/maybe` with explicit
 reduction reasons. See `reduction_accumulator_classification.md`.
+
+Round 11: attributed FIFO edges become optional `fifo` HLS prep hints under
+`dump-hls-prep-plan`. See `pdfg_comparison_and_hls_prep.md`.

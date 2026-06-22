@@ -62,3 +62,6 @@ isl_union_flow_get_must_dependence
 ## Boundaries
 
 Diagnostics only. Default pipeline and HLS C unchanged.
+
+Round 11: dependence coverage and RAW/WAR/WAW status are readiness gates for
+optional HLS prep hints. See `pdfg_comparison_and_hls_prep.md`.

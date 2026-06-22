@@ -77,3 +77,6 @@ estimated_fifo_edge_count, unsupported_reasons
 - Reduction: `reductions:` dump section with kind/op/completeness (Round 9).
 
 Default pipeline and HLS C emit unchanged.
+
+Round 11: PDFG facts feed `hls_preparation` hints and the Stream-HLS/codo
+comparison document. See `pdfg_comparison_and_hls_prep.md`.

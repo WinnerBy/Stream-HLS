@@ -10,11 +10,11 @@ MODE="${1:-gesummv}"
 OPT="${STREAMHLS_OPT:-${REPO_ROOT}/build/bin/streamhls-opt}"
 SYN_DIR="${REPO_ROOT}/test/polyhedral_synthetic"
 
-POLY_OPTS='compute-deps dump-dataflow-graph dump-partition-opportunities'
+POLY_OPTS='compute-deps dump-dataflow-graph dump-partition-opportunities dump-hls-prep-plan'
 INPUT_LINALG_OPTS="source-kind=input-linalg prep-pipeline=streamhls-base-kernel-pipeline(debug-point=4) prep-pass-count=18 validation-mode=primary-frontend ${POLY_OPTS}"
 
 summarize_dump() {
-  rg -n "partition_opportunities:|polyhedral_dse_features:|recommendation:|split_producer_consumer:|isolate_reduction:|broadcast_fanout:|avoid_partition:|fifo_candidate_count:" \
+  rg -n "partition_opportunities:|polyhedral_dse_features:|hls_preparation:|overall_readiness:|kind: node_partition|kind: fifo|kind: reduction|recommendation:|split_producer_consumer:|isolate_reduction:|broadcast_fanout:|avoid_partition:|fifo_candidate_count:" \
     || true
 }
 

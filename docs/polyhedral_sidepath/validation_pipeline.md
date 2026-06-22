@@ -113,6 +113,9 @@ Or use the helper script:
 ./scripts/run_polyhedral_sidepath.sh gesummv
 ```
 
+Round 11: add `dump-hls-prep-plan` to include `hls_preparation` hints in the
+polyhedral dump.
+
 ## Synthetic sidepath tests
 
 Under `test/polyhedral_synthetic/`:
