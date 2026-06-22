@@ -28,18 +28,32 @@ struct DumpPolyhedralInfo
   DumpPolyhedralInfo() = default;
   DumpPolyhedralInfo(std::string argDumpFile, std::string argFormat,
                      std::string argStageName, bool argWithDfg,
-                     bool argComputeDeps) {
+                     bool argComputeDeps, std::string argSourceKind,
+                     std::string argPrepPipeline, unsigned argPrepPassCount,
+                     std::string argValidationMode) {
     dumpFile = argDumpFile;
     format = argFormat;
     stageName = argStageName;
     withDfg = argWithDfg;
     computeDeps = argComputeDeps;
+    sourceKind = argSourceKind;
+    prepPipeline = argPrepPipeline;
+    prepPassCount = argPrepPassCount;
+    validationMode = argValidationMode;
   }
 
   void runOnOperation() override {
     auto func = getOperation();
+    polyhedral::PolyhedralBuildOptions options;
+    options.stageName = stageName;
+    options.sourceKind = sourceKind;
+    options.prepPipeline = prepPipeline;
+    options.prepPassCount = prepPassCount;
+    options.validationMode = validationMode;
+    options.computeFlowSmoke = computeDeps;
+
     polyhedral::PolyhedralScopBuilder builder;
-    auto scop = builder.build(func, stageName);
+    auto scop = builder.build(func, options);
 
     auto emit = [&](llvm::raw_ostream &os) {
       if (format == "json")
@@ -69,7 +83,10 @@ struct DumpPolyhedralInfo
 
 std::unique_ptr<Pass> streamhls::createDumpPolyhedralInfoPass(
     std::string dumpFile, std::string format, std::string stageName,
-    bool withDfg, bool computeDeps) {
-  return std::make_unique<DumpPolyhedralInfo>(dumpFile, format, stageName,
-                                              withDfg, computeDeps);
+    bool withDfg, bool computeDeps, std::string sourceKind,
+    std::string prepPipeline, unsigned prepPassCount,
+    std::string validationMode) {
+  return std::make_unique<DumpPolyhedralInfo>(
+      dumpFile, format, stageName, withDfg, computeDeps, sourceKind,
+      prepPipeline, prepPassCount, validationMode);
 }

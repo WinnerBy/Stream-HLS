@@ -4,6 +4,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
+#include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 
 #include <optional>
 #include <string>
@@ -21,27 +22,45 @@ struct IslConversionResult {
   std::string text;
   bool parsed = false;
   std::string parseError;
+  llvm::SmallVector<std::string, 4> symbolNames;
+};
+
+struct UnionBuildResult {
+  IslConversionResult result;
+  unsigned entries = 0;
+  unsigned skipped = 0;
+  llvm::SmallVector<std::string, 4> skippedReasons;
 };
 
 std::string getISLSmokeString();
 
 IslConversionResult
 convertConstraintsToIslSet(const mlir::affine::FlatAffineValueConstraints &cst,
-                           llvm::StringRef tupleName);
+                           llvm::StringRef tupleName, IslCtxOwner &ctxOwner);
 
 IslConversionResult
 convertRelationToIslMap(const mlir::affine::FlatAffineRelation &relation,
-                          llvm::StringRef inTupleName,
-                          llvm::StringRef outTupleName);
+                        llvm::StringRef inTupleName,
+                        llvm::StringRef outTupleName, IslCtxOwner &ctxOwner,
+                        llvm::StringRef unsupportedReason = {});
 
 IslConversionResult buildScheduleIslMap(llvm::StringRef stmtTupleName,
                                         llvm::ArrayRef<std::string> dimNames,
-                                        unsigned lexicalOrder);
+                                        unsigned lexicalOrder,
+                                        IslCtxOwner &ctxOwner);
 
 IslConversionResult validateIslString(llvm::StringRef islText);
+IslConversionResult validateIslUnionSetString(llvm::StringRef islText);
+IslConversionResult validateIslUnionMapString(llvm::StringRef islText);
 
-IslConversionResult unionIslSets(llvm::ArrayRef<std::string> setTexts);
-IslConversionResult unionIslMaps(llvm::ArrayRef<std::string> mapTexts);
+UnionBuildResult unionIslSets(llvm::ArrayRef<std::string> setTexts,
+                              IslCtxOwner &ctxOwner);
+UnionBuildResult unionIslMaps(llvm::ArrayRef<std::string> mapTexts,
+                              IslCtxOwner &ctxOwner);
+
+std::string computeFlowSmoke(llvm::StringRef readUnionText,
+                             llvm::StringRef writeUnionText,
+                             IslCtxOwner &ctxOwner);
 
 std::string unavailableIslText(llvm::StringRef reason);
 

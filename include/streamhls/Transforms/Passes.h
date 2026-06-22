@@ -66,7 +66,11 @@ std::unique_ptr<Pass> createDumpPolyhedralInfoPass(
   std::string format = "human",
   std::string stageName = "unspecified",
   bool withDfg = false,
-  bool computeDeps = false
+  bool computeDeps = false,
+  std::string sourceKind = "unspecified",
+  std::string prepPipeline = "",
+  unsigned prepPassCount = 0,
+  std::string validationMode = "explicit-dump"
 );
 std::unique_ptr<Pass> createNodeGraphPipeliningPass(
   std::string reportFile = "report.csv", 

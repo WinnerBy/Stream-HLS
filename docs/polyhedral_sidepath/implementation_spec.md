@@ -70,4 +70,7 @@ Verified:
 - default/off build
 - option-on ISL smoke `{ [i] : 0 <= i <= 3 }`
 - synthetic affine / two-store / affine.if
-- `gesummv`, `gemm` kernel MLIR smoke
+- `gesummv`, `gemm` **input-linalg** via `validation_pipeline.md`
+- kernel MLIR compatibility smoke (secondary)
+
+Round 4: real ISL unions, symbol support, shared-load diagnostics, `IslCtxOwner`.

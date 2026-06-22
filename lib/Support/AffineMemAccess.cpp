@@ -234,7 +234,7 @@ LogicalResult streamhls::MemRefAccess::getAccessRelation(FlatAffineRelation &rel
   rel.setSpace(presburger::PresburgerSpace::getRelationSpace(
       rel.getNumDomainDims(), // domain size
       rel.getNumRangeDims(), // range size
-      0, // num symbols
+      rel.getNumSymbolVars(), // num symbols
       rel.getNumLocalVars() // num locals
     ));
   return success();

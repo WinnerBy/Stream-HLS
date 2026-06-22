@@ -27,6 +27,8 @@ struct PolyhedralAccess {
   AccessId accessId = 0;
   StmtId stmtId = 0;
   MemRefId memrefId = 0;
+  unsigned originalOpId = 0;
+  unsigned accessInstanceId = 0;
   Operation *op = nullptr;
   Value memref;
   AccessKind kind = AccessKind::Read;
@@ -37,6 +39,8 @@ struct PolyhedralAccess {
   std::string effectiveDomainText;
   std::string relationText;
   std::string islRelationText;
+  std::string sharedLoadDiagnostic;
+  llvm::SmallVector<std::string, 4> symbolNames;
 };
 
 const char *stringifyAccessKind(AccessKind kind);

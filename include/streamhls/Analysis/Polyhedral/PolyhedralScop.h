@@ -17,6 +17,10 @@ struct PolyhedralScop {
   std::string functionName;
   std::string stageName;
   std::string groupingMode;
+  std::string sourceKind;
+  std::string prepPipeline;
+  unsigned prepPassCount = 0;
+  std::string validationMode;
   unsigned affineForCount = 0;
   unsigned affineLoadCount = 0;
   unsigned affineStoreCount = 0;
@@ -26,6 +30,8 @@ struct PolyhedralScop {
   llvm::SmallVector<Value, 8> memrefs;
   llvm::SmallVector<PolyhedralStmt, 8> statements;
   llvm::SmallVector<PolyhedralAccess, 16> accesses;
+  llvm::SmallVector<std::string, 4> sharedLoadDiagnostics;
+  llvm::SmallVector<std::string, 8> scopSymbolNames;
 
   std::string unionDomainText;
   std::string readUnionMapText;
@@ -35,6 +41,21 @@ struct PolyhedralScop {
   std::string islReadUnionMapText;
   std::string islWriteUnionMapText;
   std::string islScheduleUnionMapText;
+
+  bool symbolsSupported = true;
+  bool localsSupported = true;
+  bool relationInequalitiesSupported = true;
+  bool guardedAccessSupported = true;
+  std::string unionKind = "isl_union";
+  std::string ctxMode = "scop-local";
+  std::string flowSmokeStatus = "skipped";
+
+  unsigned islUnionDomainEntries = 0;
+  unsigned islUnionReadEntries = 0;
+  unsigned islUnionWriteEntries = 0;
+  unsigned islUnionScheduleEntries = 0;
+  unsigned islUnionSkipped = 0;
+  llvm::SmallVector<std::string, 8> islUnionSkippedReasons;
 };
 
 } // namespace polyhedral

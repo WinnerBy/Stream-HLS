@@ -2,10 +2,13 @@
 
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
+#include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h"
 
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
+#include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/raw_ostream.h"
 
 #include <string>
@@ -36,7 +39,12 @@ static std::string stmtTupleName(StmtId stmtId) {
 struct BuilderContext {
   func::FuncOp func;
   PolyhedralScop scop;
+  PolyhedralBuildOptions options;
+  IslCtxOwner islCtx;
   DenseSet<Operation *> assignedAccessOps;
+  DenseMap<Operation *, AccessId> loadOwnerAccessId;
+  DenseMap<Operation *, unsigned> originalOpIds;
+  unsigned nextOriginalOpId = 0;
   unsigned lexicalOrder = 0;
 
   MemRefId getOrCreateMemRefId(Value memref) {
@@ -48,10 +56,33 @@ struct BuilderContext {
     return scop.memrefs.size() - 1;
   }
 
+  unsigned getOriginalOpId(Operation *op) {
+    auto it = originalOpIds.find(op);
+    if (it != originalOpIds.end())
+      return it->second;
+    unsigned id = nextOriginalOpId++;
+    originalOpIds[op] = id;
+    return id;
+  }
+
+  void recordSharedLoadDiagnostic(Operation *loadOp, StmtId currentStmtId) {
+    auto ownerIt = loadOwnerAccessId.find(loadOp);
+    if (ownerIt == loadOwnerAccessId.end())
+      return;
+    const PolyhedralAccess &ownerAccess = scop.accesses[ownerIt->second];
+    std::string diag = llvm::formatv(
+        "shared-load: access A{0} used by stmt S{1} and S{2}; assigned to S{1} "
+        "only",
+        ownerAccess.accessId, ownerAccess.stmtId, currentStmtId);
+    scop.sharedLoadDiagnostics.push_back(diag);
+  }
+
   unsigned makeAccess(Operation *op, AccessKind kind, AffineMap map,
                       StmtId stmtIdForTuple) {
     PolyhedralAccess access;
     access.accessId = scop.accesses.size();
+    access.accessInstanceId = access.accessId;
+    access.originalOpId = getOriginalOpId(op);
     access.stmtId = stmtIdForTuple;
     access.op = op;
     access.kind = kind;
@@ -81,6 +112,8 @@ struct BuilderContext {
 
     scop.accesses.push_back(access);
     assignedAccessOps.insert(op);
+    if (kind == AccessKind::Read)
+      loadOwnerAccessId[op] = access.accessId;
     return access.accessId;
   }
 
@@ -104,20 +137,25 @@ struct BuilderContext {
     return stmt;
   }
 
-  void populateIslForAccess(unsigned accessId, llvm::StringRef stmtTupleName) {
+  void populateIslForAccess(unsigned accessId, llvm::StringRef stmtTuple) {
     PolyhedralAccess &access = scop.accesses[accessId];
-    if (access.guardKind == GuardKind::AffineIf) {
-      access.islRelationText =
-          unavailableIslText("guarded access ISL conversion pending");
-      return;
-    }
     auto relation = buildRelationForAccess(access.op);
     if (!relation) {
       access.islRelationText = unavailableIslText("relation extraction failed");
       return;
     }
-    auto islMap = convertRelationToIslMap(*relation, stmtTupleName,
-                                          access.accessTupleName);
+
+    std::string unsupportedReason;
+    if (access.guardKind == GuardKind::AffineIf &&
+        relation->getNumLocalVars() > 0) {
+      unsupportedReason =
+          "affine.if guard contains symbols/local dims not supported";
+    }
+
+    auto islMap = convertRelationToIslMap(*relation, stmtTuple,
+                                          access.accessTupleName, islCtx,
+                                          unsupportedReason);
+    access.symbolNames = islMap.symbolNames;
     access.islRelationText = islMap.text;
     if (!islMap.parsed && !islMap.parseError.empty())
       access.islRelationText += " (" + islMap.parseError + ")";
@@ -128,8 +166,12 @@ struct BuilderContext {
         stmt.rootOp ? stmt.rootOp : stmt.anchor);
     if (domain) {
       auto islDomain =
-          convertConstraintsToIslSet(*domain, stmt.domainTupleName);
+          convertConstraintsToIslSet(*domain, stmt.domainTupleName, islCtx);
       stmt.islDomainText = islDomain.text;
+      for (const std::string &symbol : islDomain.symbolNames) {
+        if (!llvm::is_contained(scop.scopSymbolNames, symbol))
+          scop.scopSymbolNames.push_back(symbol);
+      }
       if (!islDomain.parsed && !islDomain.parseError.empty())
         stmt.islDomainText += " (" + islDomain.parseError + ")";
     } else {
@@ -137,8 +179,8 @@ struct BuilderContext {
     }
 
     auto dimNames = buildScheduleDimNames(stmt.loopBand);
-    auto islSchedule =
-        buildScheduleIslMap(stmt.domainTupleName, dimNames, stmt.lexicalOrder);
+    auto islSchedule = buildScheduleIslMap(stmt.domainTupleName, dimNames,
+                                           stmt.lexicalOrder, islCtx);
     stmt.islScheduleText = islSchedule.text;
 #if STREAMHLS_ENABLE_POLYHEDRAL
     if (!islSchedule.parsed)
@@ -193,8 +235,11 @@ struct BuilderContext {
     for (Operation &op : block->getOperations()) {
       if (&op == store)
         break;
-      if (assignedAccessOps.contains(&op))
+      if (assignedAccessOps.contains(&op)) {
+        if (isa<affine::AffineLoadOp>(&op))
+          recordSharedLoadDiagnostic(&op, stmt.stmtId);
         continue;
+      }
       if (auto loadOp = dyn_cast<affine::AffineLoadOp>(&op)) {
         unsigned loadAccessId = makeAccess(&op, AccessKind::Read,
                                            loadOp.getAffineMap(), stmt.stmtId);
@@ -222,8 +267,10 @@ struct BuilderContext {
       if (slice.success) {
         stmt.internalOps = std::move(slice.internalOps);
         for (Operation *loadOp : slice.loadOps) {
-          if (assignedAccessOps.contains(loadOp))
-            continue; // shared-load: first owner wins
+          if (assignedAccessOps.contains(loadOp)) {
+            recordSharedLoadDiagnostic(loadOp, stmt.stmtId);
+            continue;
+          }
           auto affineLoad = cast<affine::AffineLoadOp>(loadOp);
           unsigned loadAccessId =
               makeAccess(loadOp, AccessKind::Read, affineLoad.getAffineMap(),
@@ -292,12 +339,17 @@ struct BuilderContext {
     });
   }
 
+  void mergeUnionStats(const UnionBuildResult &build) {
+    scop.islUnionSkipped += build.skipped;
+    for (const std::string &reason : build.skippedReasons)
+      scop.islUnionSkippedReasons.push_back(reason);
+  }
+
   void buildUnionMaps() {
     std::string domainUnion;
     SmallVector<std::string, 8> islDomains;
     SmallVector<std::string, 8> readMaps;
     SmallVector<std::string, 8> writeMaps;
-    SmallVector<std::string, 8> scheduleMaps;
     SmallVector<std::string, 8> islReadMaps;
     SmallVector<std::string, 8> islWriteMaps;
     SmallVector<std::string, 8> islScheduleMaps;
@@ -351,14 +403,31 @@ struct BuilderContext {
     if (scop.scheduleUnionMapText.empty())
       scop.scheduleUnionMapText = unavailableText();
 
-    auto islDomainUnion = unionIslSets(islDomains);
-    scop.islUnionDomainText = islDomainUnion.text;
-    auto islReadUnion = unionIslMaps(islReadMaps);
-    scop.islReadUnionMapText = islReadUnion.text;
-    auto islWriteUnion = unionIslMaps(islWriteMaps);
-    scop.islWriteUnionMapText = islWriteUnion.text;
-    auto islScheduleUnion = unionIslMaps(islScheduleMaps);
-    scop.islScheduleUnionMapText = islScheduleUnion.text;
+    auto islDomainUnion = unionIslSets(islDomains, islCtx);
+    scop.islUnionDomainText = islDomainUnion.result.text;
+    scop.islUnionDomainEntries = islDomainUnion.entries;
+    mergeUnionStats(islDomainUnion);
+
+    auto islReadUnion = unionIslMaps(islReadMaps, islCtx);
+    scop.islReadUnionMapText = islReadUnion.result.text;
+    scop.islUnionReadEntries = islReadUnion.entries;
+    mergeUnionStats(islReadUnion);
+
+    auto islWriteUnion = unionIslMaps(islWriteMaps, islCtx);
+    scop.islWriteUnionMapText = islWriteUnion.result.text;
+    scop.islUnionWriteEntries = islWriteUnion.entries;
+    mergeUnionStats(islWriteUnion);
+
+    auto islScheduleUnion = unionIslMaps(islScheduleMaps, islCtx);
+    scop.islScheduleUnionMapText = islScheduleUnion.result.text;
+    scop.islUnionScheduleEntries = islScheduleUnion.entries;
+    mergeUnionStats(islScheduleUnion);
+
+    if (options.computeFlowSmoke) {
+      scop.flowSmokeStatus =
+          computeFlowSmoke(scop.islReadUnionMapText, scop.islWriteUnionMapText,
+                           islCtx);
+    }
   }
 };
 
@@ -366,11 +435,23 @@ struct BuilderContext {
 
 PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
                                             llvm::StringRef stageName) {
+  PolyhedralBuildOptions options;
+  options.stageName = stageName.str();
+  return build(func, options);
+}
+
+PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
+                                            const PolyhedralBuildOptions &options) {
   BuilderContext ctx;
   ctx.func = func;
+  ctx.options = options;
   ctx.scop.func = func;
   ctx.scop.functionName = func.getSymName().str();
-  ctx.scop.stageName = stageName.str();
+  ctx.scop.stageName = options.stageName;
+  ctx.scop.sourceKind = options.sourceKind;
+  ctx.scop.prepPipeline = options.prepPipeline;
+  ctx.scop.prepPassCount = options.prepPassCount;
+  ctx.scop.validationMode = options.validationMode;
   ctx.scop.groupingMode = "write-rooted-with-fallback";
 
   func.walk([&](affine::AffineForOp) { ++ctx.scop.affineForCount; });

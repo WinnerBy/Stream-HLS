@@ -60,4 +60,8 @@ Uses:
 
 ISL smoke (option on): `{ [i] : 0 <= i <= 3 }`
 
-ISL relation: `<unavailable>` (conversion pending)
+ISL relations and real `isl_union_*` maps supported for simple/symbol/guarded cases.
+
+Shared-load diagnostic: first write-rooted owner wins.
+
+Validation: use `mlir/input/*.mlir` + prep pipeline — see `validation_pipeline.md`.

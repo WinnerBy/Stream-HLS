@@ -12,23 +12,19 @@ access ISL read/write maps
 scop union domain/read/write/schedule
 ```
 
-## Conversion
+## Conversion (Round 4)
 
-Limited Presburger -> ISL via `isl_*_from_constraint_matrices`.
-
-Adapted from Polymer `IslScop::createConstraintRows` (not full `ConvertToISL`).
-
-Unsupported (MVP):
-
-- locals, symbols, relation inequalities, guarded accesses
-- full `isl_union_map` merge (textual join used)
-
-## Backward Slice
-
-Conservative SSA backward slice for write-rooted statements with fallback.
+- `IslCtxOwner`: one `isl_ctx` per scop build
+- Symbols (`p0`, …), relation inequalities supported
+- Locals: precise `<unavailable: local/floordiv dims not supported: numLocals=N>`
+- Guarded accesses: ISL via merged domain/relation
+- Real `isl_union_set` / `isl_union_map` merge
+- Optional flow smoke: `--compute-deps`
 
 ## Validation
 
-- simple affine (ON): ISL domain/read/write/schedule OK
-- gemm/gesummv: no crash; unions present
-- default pipeline / HLS C unchanged
+Primary: `mlir/input/*.mlir` + `streamhls-base-kernel-pipeline debug-point=4`
+
+See `validation_pipeline.md`.
+
+Default pipeline / HLS C unchanged.

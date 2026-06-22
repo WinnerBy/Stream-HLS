@@ -1,5 +1,6 @@
 add_mlir_library(MLIR_StreamHLS_Polyhedral
   IslConversion.cpp
+  IslCtxOwner.cpp
   PolyhedralAccess.cpp
   PolyhedralAnalysisUtils.cpp
   PolyhedralDump.cpp

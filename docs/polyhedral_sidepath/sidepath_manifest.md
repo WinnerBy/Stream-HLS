@@ -8,31 +8,36 @@ Source: workspace `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md`
 polyhedral-isl-mvp
 ```
 
-## Added/Updated This Round
+## Added/Updated Round 4
 
 ```text
-include/streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h
-lib/Analysis/Polyhedral/PolyhedralSliceUtils.cpp
-lib/Analysis/Polyhedral/IslConversion.cpp   (Presburger -> ISL)
-PolyhedralStmt/Access/Scop fields for ISL + unions
-PolyhedralDump scop_unions section
-.gitignore: build-polyhedral/
-docs/polyhedral_sidepath/isl_backed_scop_plan.md
+include/streamhls/Analysis/Polyhedral/IslCtxOwner.h
+include/streamhls/Analysis/Polyhedral/PolyhedralBuildOptions.h
+lib/Analysis/Polyhedral/IslCtxOwner.cpp
+lib/Analysis/Polyhedral/IslConversion.cpp   (symbols, inequalities, real unions, flow smoke)
+lib/Analysis/Polyhedral/PolyhedralScopBuilder.cpp (shared-load diag, scop-local ctx)
+lib/Analysis/Polyhedral/PolyhedralDump.cpp    (input_pipeline, isl_conversion, union stats)
+lib/Analysis/DumpPolyhedralInfo.cpp           (pass metadata options)
+lib/Support/AffineMemAccess.cpp               (symbol count in getAccessRelation setSpace)
+docs/polyhedral_sidepath/validation_pipeline.md
+scripts/run_polyhedral_sidepath.sh
+test/polyhedral_synthetic/*.mlir
 ```
 
-## Polymer Reference
+## Validation entry
 
-Constraint-row -> ISL conversion pattern adapted from:
+Primary:
 
-```text
-extern/Polygeist/tools/polymer/lib/Support/IslScop.cc
+```bash
+./scripts/run_polyhedral_sidepath.sh gesummv
 ```
 
-Not used: `ExtractScopStmt`, `ScopStmt`, OpenScop, Pluto.
+Manual command documented in `validation_pipeline.md`.
 
-## Verification
+## Default pipeline
 
-- OFF/ON build
-- simple affine ISL dump
-- gemm/gesummv no crash
-- default pipeline unchanged
+Unchanged. Prep uses explicit `streamhls-base-kernel-pipeline debug-point=4`.
+
+## HLS C emit
+
+Unchanged.

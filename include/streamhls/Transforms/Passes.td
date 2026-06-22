@@ -132,7 +132,15 @@ def DumpPolyhedralInfo : Pass<"streamhls-dump-polyhedral-info", "func::FuncOp"> 
     Option<"withDfg", "with-dfg", "bool",
            /*default=*/"false", "Reserve DFG mapping diagnostics for future use">,
     Option<"computeDeps", "compute-deps", "bool",
-           /*default=*/"false", "Reserve ISL flow dependence diagnostics for future use">
+           /*default=*/"false", "Enable optional ISL flow smoke diagnostics">,
+    Option<"sourceKind", "source-kind", "std::string",
+           /*default=*/"\"unspecified\"", "Input source kind label">,
+    Option<"prepPipeline", "prep-pipeline", "std::string",
+           /*default=*/"\"\"", "Prep pipeline label used before dump">,
+    Option<"prepPassCount", "prep-pass-count", "unsigned",
+           /*default=*/"0", "Number of prep passes before dump">,
+    Option<"validationMode", "validation-mode", "std::string",
+           /*default=*/"\"explicit-dump\"", "Validation mode label">
   ];
   let dependentDialects = ["mlir::affine::AffineDialect"];
 }

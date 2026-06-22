@@ -65,7 +65,33 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "  access_centric_stmts: " << scop.accessCentricStmtCount << "\n";
   os << "  with-dfg: " << (withDfg ? "requested" : "false") << "\n";
   os << "  compute-deps: " << (computeDeps ? "requested" : "false") << "\n";
+  os << "  flow-smoke: " << scop.flowSmokeStatus << "\n";
   os << "  isl-smoke: " << getISLSmokeString() << "\n";
+
+  os << "  input_pipeline:\n";
+  os << "    source_kind: " << scop.sourceKind << "\n";
+  os << "    prep_pipeline: "
+     << (scop.prepPipeline.empty() ? "<none>" : scop.prepPipeline) << "\n";
+  os << "    prep_pass_count: " << scop.prepPassCount << "\n";
+  os << "    validation_mode: " << scop.validationMode << "\n";
+
+  os << "  isl_conversion:\n";
+  os << "    symbols_supported: " << (scop.symbolsSupported ? "true" : "false")
+     << "\n";
+  os << "    locals_supported: " << (scop.localsSupported ? "true" : "false")
+     << "\n";
+  os << "    relation_inequalities_supported: "
+     << (scop.relationInequalitiesSupported ? "true" : "false") << "\n";
+  os << "    guarded_access_supported: "
+     << (scop.guardedAccessSupported ? "true" : "false") << "\n";
+  os << "    union_kind: " << scop.unionKind << "\n";
+  os << "    ctx_mode: " << scop.ctxMode << "\n";
+  if (!scop.scopSymbolNames.empty()) {
+    os << "    symbol_names:";
+    for (const std::string &symbol : scop.scopSymbolNames)
+      os << " " << symbol;
+    os << "\n";
+  }
 
   os << "  scop_unions:\n";
   os << "    domain: " << scop.unionDomainText << "\n";
@@ -76,6 +102,25 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "    isl_read: " << scop.islReadUnionMapText << "\n";
   os << "    isl_write: " << scop.islWriteUnionMapText << "\n";
   os << "    isl_schedule: " << scop.islScheduleUnionMapText << "\n";
+  os << "    entries: domain=" << scop.islUnionDomainEntries
+     << " read=" << scop.islUnionReadEntries
+     << " write=" << scop.islUnionWriteEntries
+     << " schedule=" << scop.islUnionScheduleEntries << "\n";
+  os << "    skipped: " << scop.islUnionSkipped << "\n";
+  os << "    skipped_reasons:";
+  if (scop.islUnionSkippedReasons.empty())
+    os << " <none>";
+  else {
+    for (const std::string &reason : scop.islUnionSkippedReasons)
+      os << " " << reason;
+  }
+  os << "\n";
+
+  if (!scop.sharedLoadDiagnostics.empty()) {
+    os << "  shared_load_diagnostics:\n";
+    for (const std::string &diag : scop.sharedLoadDiagnostics)
+      os << "    " << diag << "\n";
+  }
 
   if (!scop.memrefs.empty()) {
     os << "  memref-table:\n";
@@ -124,11 +169,16 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
       os << "      op: ";
       printOp(access.op, os);
       os << "\n";
+      os << "      original_op_id: " << access.originalOpId << "\n";
+      os << "      access_instance_id: " << access.accessInstanceId << "\n";
       os << "      affine-map: " << access.affineMapText << "\n";
       os << "      domain: " << access.domainText << "\n";
       os << "      effective-domain: " << access.effectiveDomainText << "\n";
       os << "      relation: " << access.relationText << "\n";
       os << "      isl_relation: " << access.islRelationText << "\n";
+      if (!access.sharedLoadDiagnostic.empty())
+        os << "      shared_load_diagnostic: " << access.sharedLoadDiagnostic
+           << "\n";
     }
   }
 }
@@ -159,9 +209,34 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   os << "  \"with_dfg_requested\": " << (withDfg ? "true" : "false") << ",\n";
   os << "  \"compute_deps_requested\": " << (computeDeps ? "true" : "false")
      << ",\n";
+  os << "  \"flow_smoke\": ";
+  printJsonString(scop.flowSmokeStatus, os);
+  os << ",\n";
   os << "  \"isl_smoke\": ";
   printJsonString(getISLSmokeString(), os);
   os << ",\n";
+  os << "  \"input_pipeline\": {\n";
+  os << "    \"source_kind\": ";
+  printJsonString(scop.sourceKind, os);
+  os << ",\n    \"prep_pipeline\": ";
+  printJsonString(scop.prepPipeline, os);
+  os << ",\n    \"prep_pass_count\": " << scop.prepPassCount
+     << ",\n    \"validation_mode\": ";
+  printJsonString(scop.validationMode, os);
+  os << "\n  },\n";
+  os << "  \"isl_conversion\": {\n";
+  os << "    \"symbols_supported\": " << (scop.symbolsSupported ? "true" : "false")
+     << ",\n    \"locals_supported\": "
+     << (scop.localsSupported ? "true" : "false")
+     << ",\n    \"relation_inequalities_supported\": "
+     << (scop.relationInequalitiesSupported ? "true" : "false")
+     << ",\n    \"guarded_access_supported\": "
+     << (scop.guardedAccessSupported ? "true" : "false")
+     << ",\n    \"union_kind\": ";
+  printJsonString(scop.unionKind, os);
+  os << ",\n    \"ctx_mode\": ";
+  printJsonString(scop.ctxMode, os);
+  os << "\n  },\n";
   os << "  \"scop_unions\": {\n";
   os << "    \"domain\": ";
   printJsonString(scop.unionDomainText, os);
@@ -179,7 +254,27 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   printJsonString(scop.islWriteUnionMapText, os);
   os << ",\n    \"isl_schedule\": ";
   printJsonString(scop.islScheduleUnionMapText, os);
-  os << "\n  },\n";
+  os << ",\n    \"entries\": {\"domain\": " << scop.islUnionDomainEntries
+     << ", \"read\": " << scop.islUnionReadEntries << ", \"write\": "
+     << scop.islUnionWriteEntries << ", \"schedule\": "
+     << scop.islUnionScheduleEntries << "}";
+  os << ",\n    \"skipped\": " << scop.islUnionSkipped
+     << ",\n    \"skipped_reasons\": [";
+  for (auto it = scop.islUnionSkippedReasons.begin();
+       it != scop.islUnionSkippedReasons.end(); ++it) {
+    if (it != scop.islUnionSkippedReasons.begin())
+      os << ", ";
+    printJsonString(*it, os);
+  }
+  os << "]\n  },\n";
+  os << "  \"shared_load_diagnostics\": [";
+  for (auto it = scop.sharedLoadDiagnostics.begin();
+       it != scop.sharedLoadDiagnostics.end(); ++it) {
+    if (it != scop.sharedLoadDiagnostics.begin())
+      os << ", ";
+    printJsonString(*it, os);
+  }
+  os << "],\n";
   os << "  \"statements\": [\n";
   for (auto pair : llvm::enumerate(scop.statements)) {
     const auto &stmt = pair.value();
@@ -222,6 +317,8 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     printJsonString(stringifyAccessKind(access.kind), os);
     os << ", \"guard\": ";
     printJsonString(stringifyGuardKind(access.guardKind), os);
+    os << ", \"original_op_id\": " << access.originalOpId
+       << ", \"access_instance_id\": " << access.accessInstanceId;
     os << ", \"affine_map\": ";
     printJsonString(access.affineMapText, os);
     os << ", \"domain\": ";
@@ -232,6 +329,8 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     printJsonString(access.relationText, os);
     os << ", \"isl_relation\": ";
     printJsonString(access.islRelationText, os);
+    os << ", \"shared_load_diagnostic\": ";
+    printJsonString(access.sharedLoadDiagnostic, os);
     os << "}";
     if (pair.index() + 1 != scop.accesses.size())
       os << ",";
