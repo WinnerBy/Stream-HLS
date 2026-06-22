@@ -134,3 +134,18 @@ analysis_docs/37_pdfg_streamhls_codo_comparison_and_hls_prep.md
 ```
 
 Default pipeline and HLS C emit unchanged.
+
+## Added/Updated Round 12
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralDump.h (schema_version constant)
+lib/Analysis/Polyhedral/PolyhedralDump.cpp (stable summary blocks)
+Passes.td / DumpPolyhedralInfo.cpp: sidecar-output option
+scripts/run_polyhedral_sidepath_baseline.sh
+docs/polyhedral_sidepath/json_sidecar_and_baseline.md
+docs/polyhedral_sidepath/regression_baseline.md (summary table)
+analysis_docs/38_json_sidecar_and_polybench_baseline.md
+```
+
+JSON sidecar schema v1 and PolyBench baseline sweep. Default pipeline and HLS C
+unchanged.

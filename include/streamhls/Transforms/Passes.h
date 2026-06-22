@@ -63,6 +63,7 @@ std::unique_ptr<Pass> createEliminateArrayOfStreamsPass();
 std::unique_ptr<Pass> createPrintDataflowGraphPass(std::string dotFileName = "graph.dot", bool mergeNodes = true);
 std::unique_ptr<Pass> createDumpPolyhedralInfoPass(
   std::string dumpFile = "",
+  std::string sidecarOutput = "",
   std::string format = "human",
   std::string stageName = "unspecified",
   bool withDfg = false,

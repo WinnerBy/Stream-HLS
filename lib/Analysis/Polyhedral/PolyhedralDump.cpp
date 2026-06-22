@@ -948,6 +948,218 @@ static void printHlsPrepJson(const PolyhedralHlsPrepPlan &plan, bool enabled,
   os << "    ]\n  },\n";
 }
 
+static unsigned sumHistogram(const llvm::StringMap<unsigned> &histogram) {
+  unsigned total = 0;
+  for (const auto &entry : histogram)
+    total += entry.second;
+  return total;
+}
+
+static void mergeHistogram(llvm::StringMap<unsigned> &dst,
+                           const llvm::StringMap<unsigned> &src) {
+  for (const auto &entry : src)
+    dst[entry.first()] += entry.second;
+}
+
+static void printHistogramJson(const llvm::StringMap<unsigned> &histogram,
+                               llvm::raw_ostream &os) {
+  os << "{";
+  bool first = true;
+  for (const auto &entry : histogram) {
+    if (!first)
+      os << ", ";
+    first = false;
+    printJsonString(entry.first(), os);
+    os << ": " << entry.second;
+  }
+  os << "}";
+}
+
+static void printSidepathSummaryBlocks(const PolyhedralScop &scop,
+                                       bool computeDeps, bool dumpDataflowGraph,
+                                       bool dumpPartitionOpportunities,
+                                       bool dumpHlsPrepPlan,
+                                       llvm::raw_ostream &os) {
+  const PolyhedralDataflowFeatures emptyPdfgFeatures;
+  const PolyhedralDataflowFeatures &pdfg =
+      dumpDataflowGraph ? scop.dataflowGraph.features : emptyPdfgFeatures;
+  const PolyhedralDseFeatures &dse = scop.dseFeatures;
+  const PolyhedralHlsPrepPlan &hlsPrep = scop.hlsPrepPlan;
+
+  llvm::StringMap<unsigned> unsupportedHistogram;
+  for (const auto &entry : scop.coverage.unsupportedReasonHistogram)
+    unsupportedHistogram[entry.first] += entry.second;
+  if (dumpDataflowGraph)
+    mergeHistogram(unsupportedHistogram, pdfg.unsupportedReasonHistogram);
+  if (dumpPartitionOpportunities)
+    mergeHistogram(unsupportedHistogram, dse.unsupportedReasonHistogram);
+
+  const bool coverageComplete = scop.coverage.skippedInstances == 0 &&
+                                scop.islUnionSkipped == 0 &&
+                                (!dumpDataflowGraph || pdfg.coverageComplete);
+
+  os << "  \"schema_version\": "
+     << polyhedral::kPolyhedralSidepathJsonSchemaVersion << ",\n";
+  os << "  \"tool\": \"streamhls-polyhedral-sidepath\",\n";
+  os << "  \"kernel\": ";
+  printJsonString(scop.functionName, os);
+  os << ",\n  \"source_kind\": ";
+  printJsonString(scop.sourceKind, os);
+  os << ",\n  \"validation_mode\": ";
+  printJsonString(scop.validationMode, os);
+  os << ",\n";
+
+  os << "  \"polyhedral_scop_summary\": {\n";
+  os << "    \"status\": \"available\",\n";
+  os << "    \"function\": ";
+  printJsonString(scop.functionName, os);
+  os << ",\n    \"grouping_mode\": ";
+  printJsonString(scop.groupingMode, os);
+  os << ",\n    \"statement_count\": " << scop.statements.size()
+     << ",\n    \"access_instance_count\": " << scop.accessInstances.size()
+     << ",\n    \"original_access_count\": " << scop.originalAccesses.size()
+     << ",\n    \"memref_count\": " << scop.memrefs.size()
+     << ",\n    \"affine_for_count\": " << scop.affineForCount
+     << ",\n    \"affine_load_count\": " << scop.affineLoadCount
+     << ",\n    \"affine_store_count\": " << scop.affineStoreCount
+     << ",\n    \"write_rooted_stmt_count\": " << scop.writeRootedStmtCount
+     << ",\n    \"coverage_complete\": "
+     << (coverageComplete ? "true" : "false")
+     << ",\n    \"skipped_instances\": " << scop.coverage.skippedInstances
+     << ",\n    \"isl_union_skipped\": " << scop.islUnionSkipped << "\n";
+  os << "  },\n";
+
+  os << "  \"dependence_summary\": {\n";
+  os << "    \"status\": ";
+  if (!computeDeps)
+    printJsonString("unavailable", os);
+  else if (scop.dependences.coverage.skippedInstances > 0)
+    printJsonString("partial", os);
+  else
+    printJsonString("available", os);
+  os << ",\n    \"enabled\": " << (computeDeps ? "true" : "false")
+     << ",\n    \"raw_status\": ";
+  printJsonString(computeDeps ? scop.dependences.raw.status : "unknown", os);
+  os << ",\n    \"raw_completeness\": ";
+  printJsonString(computeDeps ? stringifyDependenceCompleteness(
+                                    scop.dependences.raw.completeness)
+                              : "unknown",
+                  os);
+  os << ",\n    \"war_completeness\": ";
+  printJsonString(computeDeps ? stringifyDependenceCompleteness(
+                                    scop.dependences.war.completeness)
+                              : "unknown",
+                  os);
+  os << ",\n    \"waw_completeness\": ";
+  printJsonString(computeDeps ? stringifyDependenceCompleteness(
+                                    scop.dependences.waw.completeness)
+                              : "unknown",
+                  os);
+  os << ",\n    \"skipped_instances\": "
+     << (computeDeps ? scop.dependences.coverage.skippedInstances : 0)
+     << "\n  },\n";
+
+  os << "  \"pdfg_summary\": {\n";
+  os << "    \"status\": ";
+  printJsonString(dumpDataflowGraph ? "available" : "unavailable", os);
+  os << ",\n    \"enabled\": " << (dumpDataflowGraph ? "true" : "false")
+     << ",\n    \"node_count\": " << pdfg.nodeCount
+     << ",\n    \"edge_count\": " << pdfg.edgeCount
+     << ",\n    \"raw_edge_count\": " << pdfg.rawEdgeCount
+     << ",\n    \"war_edge_count\": " << pdfg.warEdgeCount
+     << ",\n    \"waw_edge_count\": " << pdfg.wawEdgeCount
+     << ",\n    \"memory_reuse_edge_count\": " << pdfg.memoryReuseEdgeCount
+     << ",\n    \"exact_attributed_edge_count\": "
+     << pdfg.exactAttributedEdgeCount
+     << ",\n    \"ambiguous_attributed_edge_count\": "
+     << pdfg.ambiguousAttributedEdgeCount
+     << ",\n    \"unattributed_edge_count\": " << pdfg.unattributedEdgeCount
+     << ",\n    \"fanout_edge_count\": " << pdfg.fanoutEdgeCount
+     << ",\n    \"coverage_complete\": "
+     << (pdfg.coverageComplete ? "true" : "false") << "\n  },\n";
+
+  os << "  \"fifo_summary\": {\n";
+  os << "    \"status\": ";
+  printJsonString(dumpDataflowGraph ? "available" : "unavailable", os);
+  os << ",\n    \"enabled\": " << (dumpDataflowGraph ? "true" : "false")
+     << ",\n    \"fifo_yes\": " << pdfg.fifoCandidateCount
+     << ",\n    \"fifo_maybe\": " << pdfg.maybeFifoCandidateCount
+     << ",\n    \"fifo_no\": " << pdfg.nonFifoCandidateCount
+     << ",\n    \"estimated_fifo_edge_count\": "
+     << pdfg.estimatedFifoEdgeCount << "\n  },\n";
+
+  os << "  \"reduction_summary\": {\n";
+  os << "    \"status\": ";
+  printJsonString(dumpDataflowGraph ? "available" : "unavailable", os);
+  os << ",\n    \"enabled\": " << (dumpDataflowGraph ? "true" : "false")
+     << ",\n    \"reduction_candidate_count\": "
+     << pdfg.reductionCandidateCount
+     << ",\n    \"read_modify_write_count\": " << pdfg.readModifyWriteCount
+     << ",\n    \"loop_carried_accumulator_count\": "
+     << pdfg.loopCarriedAccumulatorCount
+     << ",\n    \"partial_sum_stream_candidate_count\": "
+     << pdfg.partialSumStreamCandidateCount
+     << ",\n    \"init_update_final_candidate_count\": "
+     << pdfg.initUpdateFinalCandidateCount
+     << ",\n    \"private_scalar_candidate_count\": "
+     << pdfg.privateScalarCandidateCount
+     << ",\n    \"unknown_reduction_count\": " << pdfg.unknownReductionCount
+     << ",\n    \"reduction_record_count\": " << scop.reductions.size()
+     << "\n  },\n";
+
+  static const PolyhedralPartitionOpportunityCounts kEmptyPartitionCounts;
+  const auto &parts = dumpPartitionOpportunities ? dse.partitionOpportunities
+                                                 : kEmptyPartitionCounts;
+  os << "  \"partition_summary\": {\n";
+  os << "    \"status\": ";
+  printJsonString(dumpPartitionOpportunities ? "available" : "unavailable", os);
+  os << ",\n    \"enabled\": "
+     << (dumpPartitionOpportunities ? "true" : "false")
+     << ",\n    \"split_producer_consumer\": " << parts.splitProducerConsumer
+     << ",\n    \"keep_fused\": " << parts.keepFused
+     << ",\n    \"isolate_reduction\": " << parts.isolateReduction
+     << ",\n    \"broadcast_fanout\": " << parts.broadcastFanout
+     << ",\n    \"memory_backed_edge\": " << parts.memoryBackedEdge
+     << ",\n    \"avoid_partition\": " << parts.avoidPartition
+     << ",\n    \"unknown\": " << parts.unknown
+     << ",\n    \"opportunity_count\": " << scop.partitionOpportunities.size()
+     << "\n  },\n";
+
+  os << "  \"hls_prep_summary\": {\n";
+  os << "    \"status\": ";
+  printJsonString(dumpHlsPrepPlan ? "available" : "unavailable", os);
+  os << ",\n    \"enabled\": " << (dumpHlsPrepPlan ? "true" : "false")
+     << ",\n    \"overall_readiness\": ";
+  printJsonString(dumpHlsPrepPlan ? hlsPrep.overallReadiness : "not_ready", os);
+  os << ",\n    \"hint_count\": "
+     << (dumpHlsPrepPlan ? hlsPrep.hints.size() : 0) << "\n  },\n";
+
+  os << "  \"unsupported_summary\": {\n";
+  os << "    \"status\": \"available\",\n";
+  os << "    \"unsupported_count\": " << sumHistogram(unsupportedHistogram)
+     << ",\n    \"unsupported_reason_histogram\": ";
+  printHistogramJson(unsupportedHistogram, os);
+  os << "\n  },\n";
+
+  os << "  \"diagnostic_status\": {\n";
+  os << "    \"overall\": ";
+  if (!coverageComplete)
+    printJsonString("partial", os);
+  else if (!computeDeps || !dumpDataflowGraph || !dumpPartitionOpportunities)
+    printJsonString("partial", os);
+  else
+    printJsonString("available", os);
+  os << ",\n    \"compute_deps\": ";
+  printJsonString(computeDeps ? "available" : "unavailable", os);
+  os << ",\n    \"pdfg\": ";
+  printJsonString(dumpDataflowGraph ? "available" : "unavailable", os);
+  os << ",\n    \"partition_opportunities\": ";
+  printJsonString(dumpPartitionOpportunities ? "available" : "unavailable", os);
+  os << ",\n    \"hls_prep_plan\": ";
+  printJsonString(dumpHlsPrepPlan ? "available" : "unavailable", os);
+  os << "\n  },\n";
+}
+
 } // namespace
 
 void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
@@ -1126,6 +1338,8 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
                                         bool dumpHlsPrepPlan,
                                         llvm::raw_ostream &os) {
   os << "{\n";
+  printSidepathSummaryBlocks(scop, computeDeps, dumpDataflowGraph,
+                             dumpPartitionOpportunities, dumpHlsPrepPlan, os);
   os << "  \"pass\": \"streamhls-dump-polyhedral-info\",\n";
   os << "  \"function\": ";
   printJsonString(scop.functionName, os);

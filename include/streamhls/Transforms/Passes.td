@@ -125,6 +125,8 @@ def DumpPolyhedralInfo : Pass<"streamhls-dump-polyhedral-info", "func::FuncOp"> 
   let options = [
     Option<"dumpFile", "dump-file", "std::string",
            /*default=*/"\"\"", "Optional output file path">,
+    Option<"sidecarOutput", "sidecar-output", "std::string",
+           /*default=*/"\"\"", "Optional JSON sidecar output file path">,
     Option<"format", "format", "std::string",
            /*default=*/"\"human\"", "Dump format: human or json">,
     Option<"stageName", "stage-name", "std::string",

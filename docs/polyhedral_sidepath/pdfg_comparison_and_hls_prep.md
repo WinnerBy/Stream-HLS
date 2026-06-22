@@ -65,3 +65,6 @@ the current pipelines. Active partitioning is mostly early linalg/task outlining
 plus later legalization/DSE.
 
 Default pipeline and HLS C emit unchanged.
+
+Round 12: stable JSON sidecar schema v1 and benchmark baseline sweep. See
+`json_sidecar_and_baseline.md`.

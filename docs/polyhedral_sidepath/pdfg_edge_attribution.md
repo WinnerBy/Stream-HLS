@@ -63,3 +63,6 @@ reduction reasons. See `reduction_accumulator_classification.md`.
 
 Round 11: attributed FIFO edges become optional `fifo` HLS prep hints under
 `dump-hls-prep-plan`. See `pdfg_comparison_and_hls_prep.md`.
+
+Round 12: FIFO counts are exported in stable JSON `fifo_summary` blocks. See
+`json_sidecar_and_baseline.md`.

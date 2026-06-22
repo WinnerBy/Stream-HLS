@@ -8,6 +8,8 @@ namespace mlir {
 namespace streamhls {
 namespace polyhedral {
 
+constexpr unsigned kPolyhedralSidepathJsonSchemaVersion = 1;
+
 void dumpPolyhedralScopHuman(const PolyhedralScop &scop, bool withDfg,
                              bool computeDeps, bool dumpDataflowGraph,
                              bool dumpPartitionOpportunities,

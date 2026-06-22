@@ -116,6 +116,9 @@ Or use the helper script:
 Round 11: add `dump-hls-prep-plan` to include `hls_preparation` hints in the
 polyhedral dump.
 
+Round 12: use `format=json` or `sidecar-output=<path>` for stable JSON sidecar
+export (`schema_version=1`).
+
 ## Synthetic sidepath tests
 
 Under `test/polyhedral_synthetic/`:

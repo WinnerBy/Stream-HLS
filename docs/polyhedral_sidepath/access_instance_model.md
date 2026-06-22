@@ -42,3 +42,4 @@ Round 7: PDFG diagnostics consume the same access instances (`dump-dataflow-grap
 Round 8: PDFG edge attribution pairs producer/consumer access instances per memref.
 Round 9: backward slice and access instances feed reduction/accumulator classification.
 Round 11: access-instance attribution feeds optional HLS prep hints and JSON sidecar strategy.
+Round 12: access counts appear in stable JSON `polyhedral_scop_summary`.

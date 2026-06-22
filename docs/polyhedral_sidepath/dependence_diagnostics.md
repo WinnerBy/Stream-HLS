@@ -65,3 +65,5 @@ Diagnostics only. Default pipeline and HLS C unchanged.
 
 Round 11: dependence coverage and RAW/WAR/WAW status are readiness gates for
 optional HLS prep hints. See `pdfg_comparison_and_hls_prep.md`.
+
+Round 12: dependence coverage appears in stable JSON `dependence_summary`.
