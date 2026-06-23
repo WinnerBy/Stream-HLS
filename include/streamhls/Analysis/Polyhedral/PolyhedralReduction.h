@@ -101,6 +101,7 @@ struct PolyhedralReductionLegalitySummary {
   unsigned reductionWawBlockerCount = 0;
   unsigned reductionSymbolicDistanceCount = 0;
   unsigned reductionGuardedUpdateCount = 0;
+  unsigned reductionWawResolvedByOriginalScheduleCount = 0;
 };
 
 llvm::SmallVector<PolyhedralReductionCandidate, 8>

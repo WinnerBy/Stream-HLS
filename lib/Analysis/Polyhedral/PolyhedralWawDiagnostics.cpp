@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 
@@ -43,6 +44,8 @@ const char *mlir::streamhls::polyhedral::stringifyWawScheduleFilter(
     return "none";
   case PolyhedralWawScheduleFilter::LexicalStmtOrder:
     return "lexical_stmt_order";
+  case PolyhedralWawScheduleFilter::IslScheduleLexLt:
+    return "isl_schedule_lex_lt";
   case PolyhedralWawScheduleFilter::SameStmtUnknown:
     return "same_stmt_unknown";
   case PolyhedralWawScheduleFilter::Unknown:
@@ -195,6 +198,24 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
     return;
   }
 
+  llvm::StringRef scheduleSource;
+  isl_union_map *scheduleUnion =
+      resolveDependenceScheduleMap(scop, ctxOwner, scheduleSource);
+  isl_union_map *scheduleOrderUnion = nullptr;
+  const bool scheduleTreeActive = scheduleSource == "isl_schedule_tree";
+  if (scheduleUnion) {
+    if (scheduleTreeActive)
+      ++scop.wawDiagnosticsSummary.originalScheduleAvailableCount;
+    scheduleOrderUnion = buildScheduleLexLtUnionOrder(ctx, scheduleUnion);
+  } else {
+    scheduleSource = "legacy_flat_map_fallback";
+  }
+
+  if (scheduleTreeActive)
+    ++scop.wawDiagnosticsSummary.wawScheduleSourceIslScheduleCount;
+  else if (scheduleSource == "legacy_flat_map_fallback")
+    ++scop.wawDiagnosticsSummary.wawScheduleSourceLegacyCount;
+
   llvm::SmallVector<unsigned, 8> writeInstanceIds;
   for (const PolyhedralAccess &access : scop.accessInstances) {
     if (access.kind != AccessKind::MustWrite)
@@ -205,6 +226,10 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
   }
 
   if (writeInstanceIds.size() < 2) {
+    if (scheduleUnion)
+      isl_union_map_free(scheduleUnion);
+    if (scheduleOrderUnion)
+      isl_union_map_free(scheduleOrderUnion);
     finalizeWawDependenceResult(
         scop, wawResult, DependenceCompleteness::Complete, "{ }", "");
     return;
@@ -232,6 +257,7 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
       diag.srcStmtId = srcAccess.stmtId;
       diag.dstStmtId = dstAccess.stmtId;
       diag.memrefId = static_cast<int>(srcAccess.memrefId);
+      diag.scheduleSource = scheduleSource.str();
 
       if (srcAccess.memrefId != dstAccess.memrefId) {
         diag.status = PolyhedralWawStatus::Empty;
@@ -280,26 +306,6 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
       const PolyhedralStmt &srcStmt = scop.statements[srcAccess.stmtId];
       const PolyhedralStmt &dstStmt = scop.statements[dstAccess.stmtId];
 
-      if (srcAccess.stmtId == dstAccess.stmtId) {
-        diag.status = PolyhedralWawStatus::Unknown;
-        diag.scheduleFilter = PolyhedralWawScheduleFilter::SameStmtUnknown;
-        diag.reason =
-            "same statement write pair; loop-carried WAW order not proven";
-        ++scop.wawDiagnosticsSummary.wawRelationUnknownCount;
-        scop.wawDiagnostics.push_back(std::move(diag));
-        continue;
-      }
-
-      if (srcStmt.lexicalOrder >= dstStmt.lexicalOrder) {
-        diag.status = PolyhedralWawStatus::Empty;
-        diag.scheduleFilter = PolyhedralWawScheduleFilter::LexicalStmtOrder;
-        diag.reason =
-            "reverse lexical statement order; no forward WAW in this direction";
-        ++scop.wawDiagnosticsSummary.wawRelationEmptyCount;
-        scop.wawDiagnostics.push_back(std::move(diag));
-        continue;
-      }
-
       isl_map *srcMap = readIslMap(ctx, srcAccess.islRelationText);
       isl_map *dstMap = readIslMap(ctx, dstAccess.islRelationText);
       if (!srcMap || !dstMap) {
@@ -308,8 +314,12 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
         if (dstMap)
           isl_map_free(dstMap);
         diag.status = PolyhedralWawStatus::Unknown;
+        diag.proofStatus = "unknown";
+        diag.missingEvidence = "write_access_isl_maps";
+        diag.proofObligation = "parse write access ISL maps";
         diag.reason = "failed to parse write access ISL maps";
         ++scop.wawDiagnosticsSummary.wawRelationUnknownCount;
+        ++scop.wawDiagnosticsSummary.wawScheduleOrderUnknownCount;
         scop.wawDiagnostics.push_back(std::move(diag));
         continue;
       }
@@ -320,8 +330,122 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
 
       if (!sameElement) {
         diag.status = PolyhedralWawStatus::Unknown;
+        diag.proofStatus = "unknown";
+        diag.missingEvidence = "same_element_relation";
+        diag.proofObligation = "compose write-write same-element relation";
         diag.reason = "ISL same-element write-write composition failed";
         ++scop.wawDiagnosticsSummary.wawRelationUnknownCount;
+        ++scop.wawDiagnosticsSummary.wawScheduleOrderUnknownCount;
+        scop.wawDiagnostics.push_back(std::move(diag));
+        continue;
+      }
+
+      if (scheduleOrderUnion) {
+        diag.scheduleFilter = PolyhedralWawScheduleFilter::IslScheduleLexLt;
+        ++scop.wawDiagnosticsSummary.wawScheduleFilteredCount;
+
+        isl_union_map *sameUnion =
+            isl_union_map_from_map(isl_map_copy(sameElement));
+        isl_union_map *ordered = isl_union_map_intersect(
+            sameUnion, isl_union_map_copy(scheduleOrderUnion));
+        if (!ordered) {
+          diag.status = PolyhedralWawStatus::Unknown;
+          diag.proofStatus = "unknown";
+          diag.missingEvidence = "schedule_order_intersection";
+          diag.proofObligation =
+              "intersect same_element with schedule lex_lt order";
+          diag.reason =
+              "schedule-backed WAW intersection failed; schedule_source=" +
+              scheduleSource.str();
+          ++scop.wawDiagnosticsSummary.wawRelationUnknownCount;
+          ++scop.wawDiagnosticsSummary.wawScheduleOrderUnknownCount;
+          isl_map_free(sameElement);
+          scop.wawDiagnostics.push_back(std::move(diag));
+          continue;
+        }
+
+        if (isl_union_map_is_empty(ordered)) {
+          diag.status = PolyhedralWawStatus::Empty;
+          diag.proofStatus = "empty";
+          diag.reason =
+              "schedule-backed WAW empty after same_element ∩ schedule lex_lt; "
+              "schedule_source=" +
+              scheduleSource.str() + "; schedule_filter=isl_schedule_lex_lt";
+          ++scop.wawDiagnosticsSummary.wawRelationEmptyCount;
+          ++scop.wawDiagnosticsSummary.wawScheduleOrderEmptyCount;
+          if (srcAccess.stmtId == dstAccess.stmtId) {
+            ++scop.wawDiagnosticsSummary.wawSameStatementResolvedCount;
+            ++scop.wawDiagnosticsSummary.wawResolvedByOriginalScheduleCount;
+            diag.reason += "; waw_resolved_by_original_schedule";
+          }
+          isl_map_free(sameElement);
+          isl_union_map_free(ordered);
+          scop.wawDiagnostics.push_back(std::move(diag));
+          continue;
+        }
+
+        char *orderedCstr = isl_union_map_to_str(ordered);
+        diag.status = PolyhedralWawStatus::Exists;
+        diag.proofStatus = "exists";
+        diag.relationText = orderedCstr ? orderedCstr : "";
+        if (orderedCstr)
+          free(orderedCstr);
+        diag.reason =
+            "schedule-filtered WAW via same_element ∩ schedule lex_lt; "
+            "schedule_source=" +
+            scheduleSource.str() + "; schedule_filter=isl_schedule_lex_lt";
+        ++scop.wawDiagnosticsSummary.wawRelationExistsCount;
+        isl_map *orderedMap = isl_map_from_union_map(isl_union_map_copy(ordered));
+        if (orderedMap)
+          wawUnion = unionMapsInto(wawUnion, isl_map_copy(orderedMap));
+
+        if (outFacts && orderedMap) {
+          PolyhedralDependenceFact fact;
+          fact.factId = nextFactId++;
+          fact.kind = DependenceKind::WAW;
+          fact.srcStmtId = srcAccess.stmtId;
+          fact.dstStmtId = dstAccess.stmtId;
+          fact.completeness = DependenceCompleteness::Partial;
+          fact.relationText = diag.relationText;
+          fact.provenance = "schedule_filtered_waw:isl_schedule_lex_lt";
+          fact.reason = diag.reason;
+          fact.mapStatus = PolyhedralDependenceFactMapStatus::Available;
+          fact.relationMap = OwnedIslMap(isl_map_copy(orderedMap));
+          outFacts->push_back(std::move(fact));
+        }
+
+        if (orderedMap)
+          isl_map_free(orderedMap);
+        isl_map_free(sameElement);
+        isl_union_map_free(ordered);
+        scop.wawDiagnostics.push_back(std::move(diag));
+        continue;
+      }
+
+      if (srcAccess.stmtId == dstAccess.stmtId) {
+        diag.status = PolyhedralWawStatus::Unknown;
+        diag.scheduleFilter = PolyhedralWawScheduleFilter::SameStmtUnknown;
+        diag.proofStatus = "unknown";
+        diag.missingEvidence = "original_schedule_tree";
+        diag.proofObligation = "construct isl_schedule tree for loop-carried order";
+        diag.reason =
+            "same statement write pair; loop-carried WAW order not proven";
+        ++scop.wawDiagnosticsSummary.wawRelationUnknownCount;
+        isl_map_free(sameElement);
+        scop.wawDiagnostics.push_back(std::move(diag));
+        continue;
+      }
+
+      if (srcStmt.lexicalOrder >= dstStmt.lexicalOrder) {
+        diag.status = PolyhedralWawStatus::Empty;
+        diag.scheduleFilter = PolyhedralWawScheduleFilter::LexicalStmtOrder;
+        diag.proofStatus = "empty";
+        diag.reason =
+            "reverse lexical statement order; no forward WAW in this direction; "
+            "schedule_source=legacy_flat_map_fallback";
+        ++scop.wawDiagnosticsSummary.wawRelationEmptyCount;
+        ++scop.wawDiagnosticsSummary.wawScheduleOrderEmptyCount;
+        isl_map_free(sameElement);
         scop.wawDiagnostics.push_back(std::move(diag));
         continue;
       }
@@ -331,8 +455,10 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
 
       if (mapIsEmpty(sameElement)) {
         diag.status = PolyhedralWawStatus::Empty;
+        diag.proofStatus = "empty";
         diag.reason =
-            "same-element write-write relation empty after footprint overlap";
+            "same-element write-write relation empty after footprint overlap; "
+            "schedule_source=legacy_flat_map_fallback";
         ++scop.wawDiagnosticsSummary.wawRelationEmptyCount;
         isl_map_free(sameElement);
         scop.wawDiagnostics.push_back(std::move(diag));
@@ -340,10 +466,11 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
       }
 
       diag.status = PolyhedralWawStatus::Exists;
+      diag.proofStatus = "exists";
       diag.relationText = islMapToString(sameElement);
       diag.reason =
           "schedule-filtered WAW via ISL apply_range(write, reverse(write)) "
-          "with lexical_stmt_order";
+          "with lexical_stmt_order; schedule_source=legacy_flat_map_fallback";
       ++scop.wawDiagnosticsSummary.wawRelationExistsCount;
 
       wawUnion = unionMapsInto(wawUnion, sameElement);
@@ -367,6 +494,11 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
       scop.wawDiagnostics.push_back(std::move(diag));
     }
   }
+
+  if (scheduleUnion)
+    isl_union_map_free(scheduleUnion);
+  if (scheduleOrderUnion)
+    isl_union_map_free(scheduleOrderUnion);
 
   std::string unionText = "{ }";
   DependenceCompleteness completeness = DependenceCompleteness::Partial;

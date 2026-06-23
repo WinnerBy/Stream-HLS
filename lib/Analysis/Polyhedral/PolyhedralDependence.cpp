@@ -3,6 +3,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 
 #include "llvm/ADT/StringRef.h"
@@ -86,8 +87,12 @@ buildDependenceCoverage(const PolyhedralScop &scop) {
                 scop.islUnionReadEntries > 0;
   bool writeOk = unionTextValid(scop.islWriteUnionMapText) &&
                  scop.islUnionWriteEntries > 0;
-  bool scheduleOk = unionTextValid(scop.islScheduleUnionMapText) &&
-                    scop.islUnionScheduleEntries > 0;
+  bool scheduleOk =
+      (unionTextValid(scop.derivedScheduleMapText) &&
+       (scop.originalScheduleStatus == "available" ||
+        scop.originalScheduleStatus == "partial")) ||
+      (unionTextValid(scop.islScheduleUnionMapText) &&
+       scop.islUnionScheduleEntries > 0);
 
   if (!writeOk || !scheduleOk) {
     depCov.completeness = DependenceCompleteness::Unavailable;
@@ -115,10 +120,15 @@ buildDependenceCoverage(const PolyhedralScop &scop) {
 }
 
 static bool mapsAvailableForKind(const PolyhedralScop &scop, DependenceKind kind) {
-  if (!unionTextValid(scop.islWriteUnionMapText) ||
-      !unionTextValid(scop.islScheduleUnionMapText))
+  bool scheduleOk =
+      (unionTextValid(scop.derivedScheduleMapText) &&
+       (scop.originalScheduleStatus == "available" ||
+        scop.originalScheduleStatus == "partial")) ||
+      (unionTextValid(scop.islScheduleUnionMapText) &&
+       scop.islUnionScheduleEntries > 0);
+  if (!unionTextValid(scop.islWriteUnionMapText) || !scheduleOk)
     return false;
-  if (scop.islUnionWriteEntries == 0 || scop.islUnionScheduleEntries == 0)
+  if (scop.islUnionWriteEntries == 0)
     return false;
   if (kind == DependenceKind::WAW)
     return true;
@@ -285,7 +295,9 @@ computeKindDependence(const PolyhedralScop &scop,
   isl_ctx *ctx = ctxOwner.get();
   isl_union_map *readMap = readUnionMap(ctx, scop.islReadUnionMapText);
   isl_union_map *writeMap = readUnionMap(ctx, scop.islWriteUnionMapText);
-  isl_union_map *scheduleMap = readUnionMap(ctx, scop.islScheduleUnionMapText);
+  llvm::StringRef scheduleSource;
+  isl_union_map *scheduleMap =
+      resolveDependenceScheduleMap(scop, ctxOwner, scheduleSource);
 
   isl_union_map *sink = nullptr;
   isl_union_map *source = nullptr;

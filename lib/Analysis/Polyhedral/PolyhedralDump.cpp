@@ -336,6 +336,22 @@ static void printWawDiagnosticsJson(const PolyhedralScop &scop,
       printJsonString(diag.relationText, os);
       os << ", \"reason\": ";
       printJsonString(diag.reason, os);
+      if (!diag.scheduleSource.empty()) {
+        os << ", \"schedule_source\": ";
+        printJsonString(diag.scheduleSource, os);
+      }
+      if (!diag.proofStatus.empty()) {
+        os << ", \"proof_status\": ";
+        printJsonString(diag.proofStatus, os);
+      }
+      if (!diag.missingEvidence.empty()) {
+        os << ", \"missing_evidence\": ";
+        printJsonString(diag.missingEvidence, os);
+      }
+      if (!diag.proofObligation.empty()) {
+        os << ", \"proof_obligation\": ";
+        printJsonString(diag.proofObligation, os);
+      }
       os << "}";
       if (pair.index() + 1 != scop.wawDiagnostics.size())
         os << ",";
@@ -359,7 +375,32 @@ static void printWawDiagnosticsJson(const PolyhedralScop &scop,
      << ",\n    \"nested_guard_converted_count\": "
      << scop.wawDiagnosticsSummary.nestedGuardConvertedCount
      << ",\n    \"symbol_guard_converted_count\": "
-     << scop.wawDiagnosticsSummary.symbolGuardConvertedCount << "\n  },\n";
+     << scop.wawDiagnosticsSummary.symbolGuardConvertedCount
+     << ",\n    \"original_schedule_available_count\": "
+     << (computeDeps
+             ? scop.wawDiagnosticsSummary.originalScheduleAvailableCount
+             : 0)
+     << ",\n    \"waw_schedule_source_isl_schedule_count\": "
+     << (computeDeps
+             ? scop.wawDiagnosticsSummary.wawScheduleSourceIslScheduleCount
+             : 0)
+     << ",\n    \"waw_schedule_source_legacy_count\": "
+     << (computeDeps ? scop.wawDiagnosticsSummary.wawScheduleSourceLegacyCount
+                     : 0)
+     << ",\n    \"waw_resolved_by_original_schedule_count\": "
+     << (computeDeps
+             ? scop.wawDiagnosticsSummary.wawResolvedByOriginalScheduleCount
+             : 0)
+     << ",\n    \"waw_same_statement_resolved_count\": "
+     << (computeDeps ? scop.wawDiagnosticsSummary.wawSameStatementResolvedCount
+                     : 0)
+     << ",\n    \"waw_schedule_order_empty_count\": "
+     << (computeDeps ? scop.wawDiagnosticsSummary.wawScheduleOrderEmptyCount
+                     : 0)
+     << ",\n    \"waw_schedule_order_unknown_count\": "
+     << (computeDeps ? scop.wawDiagnosticsSummary.wawScheduleOrderUnknownCount
+                     : 0)
+     << "\n  },\n";
 }
 
 static void printDependencesHuman(const PolyhedralDependenceDiagnostics &deps,
@@ -739,6 +780,14 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
     if (!edge.fanoutFootprintClass.empty()) {
       os << ", \"fanout_footprint_class\": ";
       printJsonString(edge.fanoutFootprintClass, os);
+    }
+    if (!edge.producerConsumerOrderClass.empty()) {
+      os << ", \"producer_consumer_order_class\": ";
+      printJsonString(edge.producerConsumerOrderClass, os);
+    }
+    if (!edge.scheduleSource.empty()) {
+      os << ", \"schedule_source\": ";
+      printJsonString(edge.scheduleSource, os);
     }
     os << "}";
     if (pair.index() + 1 != graph.edges.size())
@@ -1756,6 +1805,9 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "    isl_read: " << scop.islReadUnionMapText << "\n";
   os << "    isl_write: " << scop.islWriteUnionMapText << "\n";
   os << "    isl_schedule: " << scop.islScheduleUnionMapText << "\n";
+  os << "    original_schedule_status: " << scop.originalScheduleStatus << "\n";
+  os << "    schedule_source: " << scop.scheduleSource << "\n";
+  os << "    derived_schedule_map: " << scop.derivedScheduleMapText << "\n";
   os << "    entries: domain=" << scop.islUnionDomainEntries
      << " read=" << scop.islUnionReadEntries
      << " write=" << scop.islUnionWriteEntries
@@ -1972,6 +2024,22 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     printJsonString(*it, os);
   }
   os << "]\n  },\n";
+  os << "  \"original_schedule\": {\n";
+  os << "    \"original_schedule_status\": ";
+  printJsonString(scop.originalScheduleStatus, os);
+  os << ",\n    \"schedule_source\": ";
+  printJsonString(scop.scheduleSource, os);
+  os << ",\n    \"original_schedule_reason\": ";
+  printJsonString(scop.originalScheduleReason, os);
+  os << ",\n    \"original_schedule\": ";
+  printJsonString(scop.originalScheduleText, os);
+  os << ",\n    \"derived_schedule_map\": ";
+  printJsonString(scop.derivedScheduleMapText, os);
+  os << ",\n    \"flow_based_waw_enabled\": "
+     << (scop.flowBasedWawEnabled ? "true" : "false");
+  os << ",\n    \"flow_based_waw_status\": ";
+  printJsonString(scop.flowBasedWawStatus, os);
+  os << "\n  },\n";
   os << "  \"shared_load_diagnostics\": [";
   for (auto it = scop.sharedLoadDiagnostics.begin();
        it != scop.sharedLoadDiagnostics.end(); ++it) {

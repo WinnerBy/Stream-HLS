@@ -57,6 +57,10 @@ Guarded reduction classes, union maps, dependence diagnostics, DFG/FIFO annotati
 
 Capability re-audit vs Polymer (`extern/Polygeist/tools/polymer`) and Polly/ISL (`extern/llvm-project/polly`). See `polyhedral_capability_audit_against_polymer_polly.md` and workspace `48_polyhedral_capability_audit_against_polymer_polly.md`. Diagnostics-only scope unchanged; P0 gaps: schedule order, WAW closure, locals coverage.
 
+## Round 23 update
+
+Original execution `isl_schedule` tree + `derived_schedule_map` from `isl_schedule_get_map`. WAW uses `isl_schedule_lex_lt` intersection; dependence flow prefers schedule-tree map. Flow-based WAW still disabled. See `original_isl_schedule_tree_and_waw_closure.md`.
+
 ## Current Status
 
 Branch: `polyhedral-isl-mvp`

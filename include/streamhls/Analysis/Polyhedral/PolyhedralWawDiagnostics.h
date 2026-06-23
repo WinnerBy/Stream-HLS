@@ -25,6 +25,7 @@ enum class PolyhedralWawStatus {
 enum class PolyhedralWawScheduleFilter {
   None,
   LexicalStmtOrder,
+  IslScheduleLexLt,
   SameStmtUnknown,
   Unknown,
 };
@@ -43,6 +44,10 @@ struct PolyhedralWawDiagnostic {
   PolyhedralWawScheduleFilter scheduleFilter = PolyhedralWawScheduleFilter::Unknown;
   std::string relationText;
   std::string reason;
+  std::string proofStatus;
+  std::string missingEvidence;
+  std::string proofObligation;
+  std::string scheduleSource;
 };
 
 struct PolyhedralWawDiagnosticsSummary {
@@ -54,6 +59,13 @@ struct PolyhedralWawDiagnosticsSummary {
   unsigned nestedGuardConvertedCount = 0;
   unsigned symbolGuardConvertedCount = 0;
   unsigned symbolicDistanceEdgeCount = 0;
+  unsigned originalScheduleAvailableCount = 0;
+  unsigned wawScheduleSourceIslScheduleCount = 0;
+  unsigned wawScheduleSourceLegacyCount = 0;
+  unsigned wawResolvedByOriginalScheduleCount = 0;
+  unsigned wawSameStatementResolvedCount = 0;
+  unsigned wawScheduleOrderEmptyCount = 0;
+  unsigned wawScheduleOrderUnknownCount = 0;
 };
 
 void buildScheduleFilteredWawDiagnostics(

@@ -708,6 +708,7 @@ void mlir::streamhls::polyhedral::classifyReductionLegality(
   bool externalWawExists = false;
   bool sameStmtWawUnknown = false;
   unsigned externalWawCount = 0;
+  unsigned wawResolvedBySchedule = 0;
   for (const PolyhedralWawDiagnostic &diag : scop.wawDiagnostics) {
     if (static_cast<int>(diag.memrefId) != candidate.memrefId)
       continue;
@@ -721,8 +722,14 @@ void mlir::streamhls::polyhedral::classifyReductionLegality(
         diag.srcStmtId == candidate.nodeId &&
         diag.dstStmtId == candidate.nodeId)
       sameStmtWawUnknown = true;
+    if (diag.srcStmtId == candidate.nodeId &&
+        diag.dstStmtId == candidate.nodeId &&
+        diag.reason.find("waw_resolved_by_original_schedule") != std::string::npos)
+      ++wawResolvedBySchedule;
   }
   candidate.wawBlockerCount = externalWawCount;
+  if (wawResolvedBySchedule > 0)
+    sameStmtWawUnknown = false;
 
   if (candidate.kind == PolyhedralReductionKind::NotReduction ||
       candidate.kind == PolyhedralReductionKind::SameMemrefReadWrite) {
@@ -791,6 +798,11 @@ void mlir::streamhls::polyhedral::classifyReductionLegality(
     return;
   }
 
+  if (wawResolvedBySchedule > 0) {
+    candidate.legalityReason += candidate.legalityReason.empty() ? "" : "; ";
+    candidate.legalityReason += "waw_resolved_by_original_schedule";
+  }
+
   if (candidate.kind == PolyhedralReductionKind::ReadModifyWrite &&
       candidate.opKind == PolyhedralAccumulatorOpKind::Unknown) {
     candidate.legalityStatus = PolyhedralReductionLegalityStatus::MaybeIsolatable;
@@ -856,6 +868,9 @@ mlir::streamhls::polyhedral::summarizeReductionLegality(
       break;
     }
     summary.reductionWawBlockerCount += reduction.wawBlockerCount;
+    if (reduction.legalityReason.find("waw_resolved_by_original_schedule") !=
+        std::string::npos)
+      ++summary.reductionWawResolvedByOriginalScheduleCount;
     if (reduction.loopCarriedDistanceClass == "symbolic")
       ++summary.reductionSymbolicDistanceCount;
     if (reduction.guardClass == "converted_guarded_update" ||

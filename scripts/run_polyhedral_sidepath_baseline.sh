@@ -58,6 +58,11 @@ SYNTHETIC_KERNELS=(
   waw_overlapping_writes_ordered
   waw_disjoint_writes_no_relation
   symbolic_distance_offset
+  schedule_tree_basic_sequence
+  schedule_tree_nested_band
+  waw_same_statement_schedule_tree
+  waw_reverse_order_schedule_tree_empty
+  producer_consumer_order_schedule_tree
 )
 
 SELECTED_POLYBENCH=(

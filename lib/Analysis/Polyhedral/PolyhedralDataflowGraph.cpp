@@ -8,6 +8,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 
 #include "llvm/ADT/DenseMap.h"
@@ -774,6 +775,12 @@ static void finalizeEdge(PolyhedralDataflowEdge &edge,
   edge.streamabilityReason =
       buildStreamabilityReason(edge, scop, graph, hazards);
   classifyFifoOpportunity(edge, scop, graph, hazards);
+
+  edge.scheduleSource = scop.scheduleSource;
+  if (edge.kind == PolyhedralDataflowEdgeKind::RAW) {
+    edge.producerConsumerOrderClass =
+        classifyProducerConsumerOrder(scop, edge.srcNodeId, edge.dstNodeId);
+  }
 }
 
 static PolyhedralDataflowEdge makeEdgeShell(unsigned edgeId, unsigned srcNodeId,
@@ -1145,8 +1152,9 @@ mlir::streamhls::polyhedral::classifyStreamability(
     const PolyhedralDataflowGraph &graph) {
   WawHazardSummary hazards = buildWawHazardSummary(graph, scop);
 
-  if (!isAvailableText(scop.islScheduleUnionMapText) ||
-      scop.islUnionScheduleEntries == 0)
+  if (!isAvailableText(scop.derivedScheduleMapText) &&
+      (!isAvailableText(scop.islScheduleUnionMapText) ||
+       scop.islUnionScheduleEntries == 0))
     return PolyhedralStreamability::NotStreamable;
 
   if (edge.hasUnsupported || edgeHasWawHazard(edge, hazards))

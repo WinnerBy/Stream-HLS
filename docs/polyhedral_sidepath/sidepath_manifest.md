@@ -319,3 +319,17 @@ docs/polyhedral_sidepath/implementation_spec.md (audit pointer)
 ```
 
 Read-only capability audit vs Polymer and Polly/ISL. No C++ or extern changes.
+
+## Added/Updated Round 23
+
+```text
+PolyhedralScheduleTree.cpp / IslScheduleOwner.h
+PolyhedralScop originalSchedule fields
+PolyhedralWawDiagnostics isl_schedule_lex_lt closure
+PolyhedralDependence resolveDependenceScheduleMap
+test/polyhedral_synthetic/schedule_tree_*.mlir (5 kernels)
+docs/polyhedral_sidepath/original_isl_schedule_tree_and_waw_closure.md
+analysis_docs/49_original_isl_schedule_tree_and_waw_closure.md
+```
+
+Original execution `isl_schedule` tree diagnostics; schedule-backed WAW. Flow-based WAW remains disabled. Default pipeline and HLS C unchanged.

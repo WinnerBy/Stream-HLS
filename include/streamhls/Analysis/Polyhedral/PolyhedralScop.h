@@ -13,6 +13,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
+#include "streamhls/Analysis/Polyhedral/IslScheduleOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "llvm/ADT/SmallVector.h"
 
@@ -68,6 +69,15 @@ struct PolyhedralScop {
   std::string islReadUnionMapText;
   std::string islWriteUnionMapText;
   std::string islScheduleUnionMapText;
+
+  OwnedIslSchedule originalSchedule;
+  std::string originalScheduleText;
+  std::string originalScheduleStatus = "unavailable";
+  std::string originalScheduleReason;
+  std::string scheduleSource = "unavailable";
+  std::string derivedScheduleMapText;
+  bool flowBasedWawEnabled = false;
+  std::string flowBasedWawStatus = "disabled";
 
   bool symbolsSupported = true;
   bool localsSupported = false;

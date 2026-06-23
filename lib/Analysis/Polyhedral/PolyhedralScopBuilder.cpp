@@ -13,6 +13,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h"
 
 #include "llvm/ADT/DenseMap.h"
@@ -574,6 +575,12 @@ struct BuilderContext {
     scop.islScheduleUnionMapText = islScheduleUnion.result.text;
     scop.islUnionScheduleEntries = islScheduleUnion.entries;
     mergeUnionStats(islScheduleUnion);
+
+    buildOriginalIslSchedule(scop, islCtx);
+    scop.flowBasedWawEnabled = false;
+    scop.flowBasedWawStatus =
+        "disabled; WAW flow via identical write source/sink deferred due to hang "
+        "risk (see Round 23 investigation)";
 
     if (options.computeFlowSmoke) {
       scop.dependenceFacts.clear();

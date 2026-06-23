@@ -114,6 +114,8 @@ struct PolyhedralDataflowEdge {
   PolyhedralFifoCandidate fifoCandidate = PolyhedralFifoCandidate::Unknown;
   std::string fifoReason;
   std::string fanoutFootprintClass;
+  std::string producerConsumerOrderClass;
+  std::string scheduleSource;
 };
 
 struct PolyhedralDataflowFeatures {

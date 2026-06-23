@@ -543,7 +543,7 @@ buildMemrefBankingDiagnostic(unsigned bankingId, unsigned memrefId,
     diag.reason =
         wawExists
             ? "array banking blocked: schedule-filtered WAW exists across "
-              "overlapping write footprints"
+              "overlapping write footprints; schedule_source=" + scop.scheduleSource
             : "array banking blocked: overlapping write footprints";
     return diag;
   }

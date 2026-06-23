@@ -53,3 +53,7 @@ Default pipeline and HLS C emit: unchanged.
 ## Round 22 update
 
 Re-audit vs Polymer/Polly: sidepath is strong on HLS diagnostics (footprint, WAW layer, reduction/banking legality, JSON); weak on `isl_schedule` tree, flow-based WAW, RED dependence, and param assumed/invalid contexts. See `polyhedral_capability_audit_against_polymer_polly.md`.
+
+## Round 23 update
+
+P0 partial address: original `isl_schedule` tree construction and schedule-backed WAW (`isl_union_map_lex_lt_union_map`). Flow-based WAW still deferred. See `original_isl_schedule_tree_and_waw_closure.md`.
