@@ -3,6 +3,8 @@
 
 #include "llvm/ADT/SmallVector.h"
 
+#include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
+
 #include <string>
 
 namespace mlir {
@@ -91,6 +93,8 @@ struct PolyhedralReductionCandidate {
   llvm::SmallVector<unsigned, 8> updateAccessInstanceIds;
   llvm::SmallVector<unsigned, 8> finalWriteAccessInstanceIds;
   std::string legalityReason;
+  std::string proofStatusV2;
+  llvm::SmallVector<PolyhedralEvidenceRef, 4> evidenceRefs;
 };
 
 struct PolyhedralReductionLegalitySummary {

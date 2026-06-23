@@ -12,6 +12,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 
 using namespace mlir;
@@ -56,6 +57,19 @@ static void printJsonString(llvm::StringRef value, llvm::raw_ostream &os) {
       os << c;
   }
   os << "\"";
+}
+
+static void printEvidenceRefsJson(llvm::ArrayRef<PolyhedralEvidenceRef> refs,
+                                  llvm::raw_ostream &os) {
+  os << "[";
+  for (auto pair : llvm::enumerate(refs)) {
+    if (pair.index() > 0)
+      os << ", ";
+    os << "{\"kind\": ";
+    printJsonString(pair.value().kind, os);
+    os << ", \"id\": " << pair.value().id << "}";
+  }
+  os << "]";
 }
 
 static void printDistanceHuman(const PolyhedralDataflowEdge &edge,
@@ -241,6 +255,16 @@ static void printDependenceFactsJson(llvm::ArrayRef<PolyhedralDependenceFact> fa
     printJsonString(fact.provenance, os);
     os << ", \"relation\": ";
     printJsonString(fact.relationText, os);
+    if (!fact.dependenceKindV2.empty()) {
+      os << ", \"dependence_kind_v2\": ";
+      printJsonString(fact.dependenceKindV2, os);
+      os << ", \"dependence_certainty\": ";
+      printJsonString(fact.dependenceCertainty, os);
+      os << ", \"dependence_source\": ";
+      printJsonString(fact.dependenceSource, os);
+      os << ", \"live_relation_available\": "
+         << (fact.liveRelationAvailable ? "true" : "false");
+    }
     os << "}";
     if (pair.index() + 1 != facts.size())
       os << ",";
@@ -354,6 +378,26 @@ static void printWawDiagnosticsJson(const PolyhedralScop &scop,
         os << ", \"proof_obligation\": ";
         printJsonString(diag.proofObligation, os);
       }
+      if (!diag.dependenceKindV2.empty()) {
+        os << ", \"dependence_kind_v2\": ";
+        printJsonString(diag.dependenceKindV2, os);
+        os << ", \"dependence_certainty\": ";
+        printJsonString(diag.dependenceCertainty, os);
+        os << ", \"dependence_source\": ";
+        printJsonString(diag.dependenceSource, os);
+        os << ", \"live_relation_available\": "
+           << (diag.liveRelationAvailable ? "true" : "false");
+      }
+      if (!diag.proofStatusV2.empty()) {
+        os << ", \"proof_status_v2\": ";
+        printJsonString(diag.proofStatusV2, os);
+      }
+      if (diag.scheduleTrustId >= 0)
+        os << ", \"schedule_trust_id\": " << diag.scheduleTrustId;
+      if (!diag.evidenceRefs.empty()) {
+        os << ", \"evidence_refs\": ";
+        printEvidenceRefsJson(diag.evidenceRefs, os);
+      }
       os << "}";
       if (pair.index() + 1 != scop.wawDiagnostics.size())
         os << ",";
@@ -430,6 +474,24 @@ static void printFlowWawDiagnosticsJson(const PolyhedralScop &scop,
       if (!diag.evidenceConsistency.empty()) {
         os << ", \"waw_evidence_consistency\": ";
         printJsonString(diag.evidenceConsistency, os);
+      }
+      if (!diag.dependenceKindV2.empty()) {
+        os << ", \"dependence_kind_v2\": ";
+        printJsonString(diag.dependenceKindV2, os);
+        os << ", \"dependence_certainty\": ";
+        printJsonString(diag.dependenceCertainty, os);
+        os << ", \"dependence_source\": ";
+        printJsonString(diag.dependenceSource, os);
+        os << ", \"live_relation_available\": "
+           << (diag.liveRelationAvailable ? "true" : "false");
+      }
+      if (!diag.proofStatusV2.empty()) {
+        os << ", \"proof_status_v2\": ";
+        printJsonString(diag.proofStatusV2, os);
+      }
+      if (!diag.evidenceRefs.empty()) {
+        os << ", \"evidence_refs\": ";
+        printEvidenceRefsJson(diag.evidenceRefs, os);
       }
       os << "}";
       if (pair.index() + 1 != scop.flowWawDiagnostics.size())
@@ -860,6 +922,18 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
       os << ", \"schedule_source\": ";
       printJsonString(edge.scheduleSource, os);
     }
+    if (edge.scheduleTrustId >= 0)
+      os << ", \"schedule_trust_id\": " << edge.scheduleTrustId;
+    os << ", \"live_relation_available\": "
+       << (edge.liveRelationAvailable ? "true" : "false");
+    if (!edge.proofStatusV2.empty()) {
+      os << ", \"proof_status_v2\": ";
+      printJsonString(edge.proofStatusV2, os);
+    }
+    if (!edge.evidenceRefs.empty()) {
+      os << ", \"evidence_refs\": ";
+      printEvidenceRefsJson(edge.evidenceRefs, os);
+    }
     os << "}";
     if (pair.index() + 1 != graph.edges.size())
       os << ",";
@@ -1118,6 +1192,14 @@ static void printReductionsJson(llvm::ArrayRef<PolyhedralReductionCandidate> red
     printUnsignedListJson(reduction.finalWriteAccessInstanceIds, os);
     os << "], \"legality_reason\": ";
     printJsonString(reduction.legalityReason, os);
+    if (!reduction.proofStatusV2.empty()) {
+      os << ", \"proof_status_v2\": ";
+      printJsonString(reduction.proofStatusV2, os);
+    }
+    if (!reduction.evidenceRefs.empty()) {
+      os << ", \"evidence_refs\": ";
+      printEvidenceRefsJson(reduction.evidenceRefs, os);
+    }
     os << "}";
     if (pair.index() + 1 != reductions.size())
       os << ",";
@@ -1202,12 +1284,89 @@ static void printArrayBankingJson(
     printUnsignedListJson(banking.relatedReductionIds, os);
     os << "], \"reason\": ";
     printJsonString(banking.reason, os);
+    if (!banking.proofStatusV2.empty()) {
+      os << ", \"proof_status_v2\": ";
+      printJsonString(banking.proofStatusV2, os);
+    }
+    if (!banking.evidenceRefs.empty()) {
+      os << ", \"evidence_refs\": ";
+      printEvidenceRefsJson(banking.evidenceRefs, os);
+    }
     os << "}";
     if (pair.index() + 1 != diagnostics.size())
       os << ",";
     os << "\n";
   }
   os << "    ]\n  },\n";
+}
+
+static void printScheduleTrustJson(const PolyhedralScop &scop, bool computeDeps,
+                                   llvm::raw_ostream &os) {
+  os << "  \"schedule_trust_facts\": [\n";
+  if (computeDeps) {
+    for (auto pair : llvm::enumerate(scop.scheduleTrustFacts)) {
+      const PolyhedralScheduleTrustFact &fact = pair.value();
+      os << "    {\"trust_id\": " << fact.trustId << ", \"src_stmt\": "
+         << fact.srcStmtId << ", \"dst_stmt\": " << fact.dstStmtId
+         << ", \"trust_status\": ";
+      printJsonString(fact.trustStatus, os);
+      os << ", \"reason\": ";
+      printJsonString(fact.reason, os);
+      os << ", \"schedule_source\": ";
+      printJsonString(fact.scheduleSource, os);
+      os << ", \"semantics_class\": ";
+      printJsonString(fact.semanticsClass, os);
+      os << ", \"relation_available\": "
+         << (fact.relationAvailable ? "true" : "false");
+      os << "}";
+      if (pair.index() + 1 != scop.scheduleTrustFacts.size())
+        os << ",";
+      os << "\n";
+    }
+  }
+  os << "  ],\n";
+  os << "  \"schedule_trust_summary\": {\n";
+  os << "    \"pair_trust_fact_count\": "
+     << (computeDeps ? scop.scheduleTrustSummary.pairTrustFactCount : 0)
+     << ",\n    \"trusted_pair_count\": "
+     << (computeDeps ? scop.scheduleTrustSummary.trustedPairCount : 0)
+     << ",\n    \"untrusted_pair_count\": "
+     << (computeDeps ? scop.scheduleTrustSummary.untrustedPairCount : 0)
+     << ",\n    \"unavailable_pair_count\": "
+     << (computeDeps ? scop.scheduleTrustSummary.unavailablePairCount : 0)
+     << "\n  },\n";
+}
+
+static void printEvidenceReadinessJson(const PolyhedralScop &scop,
+                                       bool enabled, llvm::raw_ostream &os) {
+  const PolyhedralEvidenceReadiness &r = scop.evidenceReadiness;
+  os << "  \"polyhedral_evidence_readiness\": {\n";
+  os << "    \"live_evidence_core_ready\": "
+     << (enabled && r.liveEvidenceCoreReady ? "true" : "false")
+     << ",\n    \"schedule_pair_trust_available\": "
+     << (enabled && r.schedulePairTrustAvailable ? "true" : "false")
+     << ",\n    \"dependence_taxonomy_available\": "
+     << (enabled && r.dependenceTaxonomyAvailable ? "true" : "false")
+     << ",\n    \"pdfg_edges_with_dependence_fact_count\": "
+     << (enabled ? r.pdfgEdgesWithDependenceFactCount : 0)
+     << ",\n    \"pdfg_edges_with_schedule_trust_count\": "
+     << (enabled ? r.pdfgEdgesWithScheduleTrustCount : 0)
+     << ",\n    \"proof_conflict_count\": "
+     << (enabled ? r.proofConflictCount : 0)
+     << ",\n    \"core_text_fallback_count\": "
+     << (enabled ? r.coreTextFallbackCount : 0)
+     << ",\n    \"ready_for_pdfg_v2\": "
+     << (enabled && r.readyForPdfgV2 ? "true" : "false")
+     << ",\n    \"blocking_reasons\": [";
+  if (enabled) {
+    for (auto it = r.blockingReasons.begin(); it != r.blockingReasons.end();
+         ++it) {
+      if (it != r.blockingReasons.begin())
+        os << ", ";
+      printJsonString(*it, os);
+    }
+  }
+  os << "]\n  },\n";
 }
 
 static void printPartitionOpportunitiesHuman(
@@ -1686,6 +1845,8 @@ static void printSidepathSummaryBlocks(const PolyhedralScop &scop,
     printJsonString(*it, os);
   }
   os << "]\n  },\n";
+  printScheduleTrustJson(scop, computeDeps, os);
+  printEvidenceReadinessJson(scop, computeDeps || dumpDataflowGraph, os);
 
   os << "  \"pdfg_summary\": {\n";
   os << "    \"status\": ";

@@ -225,7 +225,7 @@ static UnionBuildResult buildUnionMapsImpl(llvm::ArrayRef<std::string> mapTexts,
 
   build.result.text = islObjectToString(unionMap, isl_union_map_to_str);
   build.result.parsed = validateIslUnionMapString(build.result.text).parsed;
-  isl_union_map_free(unionMap);
+  build.liveUnionMap = OwnedIslUnionMap(unionMap);
   return build;
 }
 #endif

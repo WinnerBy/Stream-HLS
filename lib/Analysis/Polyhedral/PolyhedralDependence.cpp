@@ -3,6 +3,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 
@@ -170,6 +171,19 @@ static isl_union_map *readUnionMap(isl_ctx *ctx, llvm::StringRef text) {
   return isl_union_map_read_from_str(ctx, text.str().c_str());
 }
 
+static isl_union_map *resolveInputUnionMap(const OwnedIslUnionMap &live,
+                                           isl_ctx *ctx, llvm::StringRef text,
+                                           PolyhedralIslEvidenceSummary *summary,
+                                           llvm::StringRef consumer) {
+  if (live.isValid())
+    return live.copy();
+  if (summary)
+    recordTextReparseFallback(
+        *summary, "dependence",
+        (consumer + " union map text reparse").str());
+  return readUnionMap(ctx, text);
+}
+
 static bool computeUnionFlow(isl_union_map *sink, isl_union_map *mustSource,
                              isl_union_map *schedule, bool useMustDep,
                              std::string &outDep, isl_union_map **outDepUnion,
@@ -292,8 +306,12 @@ computeKindDependence(const PolyhedralScop &scop,
   }
 
   isl_ctx *ctx = ctxOwner.get();
-  isl_union_map *readMap = readUnionMap(ctx, scop.islReadUnionMapText);
-  isl_union_map *writeMap = readUnionMap(ctx, scop.islWriteUnionMapText);
+  isl_union_map *readMap = resolveInputUnionMap(
+      scop.islReadUnionMap, ctx, scop.islReadUnionMapText, evidenceSummary,
+      "read");
+  isl_union_map *writeMap = resolveInputUnionMap(
+      scop.islWriteUnionMap, ctx, scop.islWriteUnionMapText, evidenceSummary,
+      "write");
   llvm::StringRef scheduleSource;
   isl_union_map *scheduleMap = resolveDependenceScheduleMap(
       scop, ctxOwner, scheduleSource, evidenceSummary);

@@ -2,6 +2,7 @@
 #define STREAMHLS_ANALYSIS_POLYHEDRAL_ARRAY_BANKING_H
 
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 
 #include "llvm/ADT/SmallVector.h"
@@ -54,6 +55,8 @@ struct PolyhedralArrayBankingDiagnostic {
   std::string reductionClass;
   std::string blockerClass;
   std::string reason;
+  std::string proofStatusV2;
+  llvm::SmallVector<PolyhedralEvidenceRef, 4> evidenceRefs;
 };
 
 struct PolyhedralArrayBankingSummary {

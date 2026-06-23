@@ -95,3 +95,5 @@ Round 24: `producer_consumer_order_class` trusts schedule tree only when
 `unknown_due_to_untrusted_schedule`. See `original_schedule_semantics_validation.md`.
 
 Round 25: `faithful_mixed_regular_nest` included in faithful schedule classes.
+
+Round 28: PDFG edges gain `evidence_refs`, `proof_status_v2`, `schedule_trust_id`, `live_relation_available`. See `polyhedral_evidence_core_consolidation.md`.

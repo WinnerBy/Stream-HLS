@@ -5,6 +5,7 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
+#include "streamhls/Analysis/Polyhedral/IslObjectOwner.h"
 
 #include <optional>
 #include <string>
@@ -27,6 +28,7 @@ struct IslConversionResult {
 
 struct UnionBuildResult {
   IslConversionResult result;
+  OwnedIslUnionMap liveUnionMap;
   unsigned entries = 0;
   unsigned skipped = 0;
   llvm::SmallVector<std::string, 4> skippedReasons;

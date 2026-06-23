@@ -47,3 +47,5 @@ Derived: `isl_schedule_get_map(originalSchedule)`.
 - `PolyhedralWawDiagnostics.cpp`, `PolyhedralDependence.cpp`
 
 See workspace `analysis_docs/49_original_isl_schedule_tree_and_waw_closure.md` for full audit notes.
+
+Round 28: WAW diagnostics gain `evidence_refs` and `schedule_trust_id`. See `polyhedral_evidence_core_consolidation.md`.

@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/IslObjectOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
 
 #include "llvm/ADT/SmallVector.h"
 
@@ -49,9 +50,16 @@ struct PolyhedralWawDiagnostic {
 #endif
   std::string reason;
   std::string proofStatus;
+  std::string proofStatusV2;
   std::string missingEvidence;
   std::string proofObligation;
   std::string scheduleSource;
+  std::string dependenceKindV2;
+  std::string dependenceCertainty;
+  std::string dependenceSource;
+  bool liveRelationAvailable = false;
+  int scheduleTrustId = -1;
+  llvm::SmallVector<PolyhedralEvidenceRef, 4> evidenceRefs;
 };
 
 struct PolyhedralWawDiagnosticsSummary {

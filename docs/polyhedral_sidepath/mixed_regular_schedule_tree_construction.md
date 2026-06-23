@@ -14,3 +14,5 @@ Mirror of `analysis_docs/51_mixed_regular_schedule_tree_construction.md`.
 - `schedule_mixed_two_inner_loops.mlir`
 - `schedule_mixed_sequential_loops.mlir`
 - `schedule_mixed_unsupported_irregular.mlir`
+
+Round 28: global faithful schedule feeds pair-level `schedule_trust_facts`. See `polyhedral_evidence_core_consolidation.md`.

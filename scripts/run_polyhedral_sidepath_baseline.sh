@@ -76,6 +76,10 @@ SYNTHETIC_KERNELS=(
   live_isl_no_text_reparse_basic
   live_isl_waw_maps
   live_isl_schedule_map
+  evidence_core_no_text_fallback
+  evidence_core_schedule_pair_trust
+  evidence_core_pdfg_refs
+  evidence_core_waw_refs
 )
 
 FLOW_WAW_KERNELS=(

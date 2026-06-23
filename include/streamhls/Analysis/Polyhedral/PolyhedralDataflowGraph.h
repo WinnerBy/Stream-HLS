@@ -2,6 +2,7 @@
 #define STREAMHLS_ANALYSIS_POLYHEDRAL_DATAFLOW_GRAPH_H
 
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
 
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringMap.h"
@@ -110,6 +111,11 @@ struct PolyhedralDataflowEdge {
   bool distanceIsCompleteConstant = false;
   bool distanceHasUnknown = false;
   bool distanceIsIslBacked = false;
+
+  int scheduleTrustId = -1;
+  bool liveRelationAvailable = false;
+  std::string proofStatusV2;
+  llvm::SmallVector<PolyhedralEvidenceRef, 4> evidenceRefs;
 
   PolyhedralFifoCandidate fifoCandidate = PolyhedralFifoCandidate::Unknown;
   std::string fifoReason;

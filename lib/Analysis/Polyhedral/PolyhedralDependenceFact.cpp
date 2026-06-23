@@ -1,6 +1,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
 
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
 
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/StringRef.h"
@@ -99,6 +100,9 @@ static isl_stat collectFactFromMap(__isl_take isl_map *map, void *user) {
   fact.relationMap = OwnedIslMap(isl_map_copy(map));
   isl_map_free(map);
   ctx->facts->push_back(std::move(fact));
+  populateDependenceFactTaxonomy(
+      ctx->facts->back(),
+      ctx->provenance.find("experimental") != std::string::npos);
   return isl_stat_ok;
 }
 

@@ -29,3 +29,5 @@ Mirror of workspace doc `analysis_docs/50_original_schedule_semantics_validation
 ./scripts/run_polyhedral_sidepath_baseline.sh synthetic
 ./scripts/run_polyhedral_sidepath_baseline.sh selected
 ```
+
+Round 28: pair-level schedule trust facts and `proof_status_v2` on schedule-backed diagnostics. See `polyhedral_evidence_core_consolidation.md`.

@@ -739,6 +739,12 @@ findDependenceFact(const PolyhedralScop &scop, int factId) {
 static PolyhedralDistanceVector
 computeEdgeDistance(const PolyhedralDataflowEdge &edge,
                     PolyhedralScop &scop) {
+  if (edge.kind == PolyhedralDataflowEdgeKind::MemoryReuse) {
+    PolyhedralDistanceVector unavailable;
+    unavailable.source = PolyhedralDistanceSource::Unavailable;
+    unavailable.summary = "not applicable to memory reuse edge";
+    return unavailable;
+  }
 #if STREAMHLS_ENABLE_POLYHEDRAL
   if (edge.dependenceFactId >= 0) {
     const PolyhedralDependenceFact *fact =
@@ -748,6 +754,12 @@ computeEdgeDistance(const PolyhedralDataflowEdge &edge,
       return computeDependenceDistanceFromMap(fact->relationMap.get());
   }
 #endif
+  if (!relationNonEmpty(edge.relationText)) {
+    PolyhedralDistanceVector unavailable;
+    unavailable.source = PolyhedralDistanceSource::Unavailable;
+    unavailable.summary = "no dependence relation for distance";
+    return unavailable;
+  }
   recordTextReparseFallback(scop.islEvidenceSummary, "distance",
                             "PDFG edge distance text fallback");
   return computeDependenceDistanceVector(edge.relationText);

@@ -380,3 +380,16 @@ test/polyhedral_synthetic/live_isl_*.mlir (3 kernels)
 docs/polyhedral_sidepath/live_isl_evidence_plumbing.md
 analysis_docs/53_live_isl_evidence_plumbing.md
 ```
+
+## Added/Updated Round 28
+
+```text
+PolyhedralEvidenceCore.h/cpp (taxonomy, schedule trust, evidence refs, proof_status_v2, readiness)
+PolyhedralScop.islReadUnionMap / islWriteUnionMap live union maps
+UnionBuildResult.liveUnionMap
+PDFG edge evidence enrichment; memory-reuse distance fallback eliminated
+schedule_trust_facts + polyhedral_evidence_readiness JSON
+test/polyhedral_synthetic/evidence_core_*.mlir (4 kernels)
+docs/polyhedral_sidepath/polyhedral_evidence_core_consolidation.md
+analysis_docs/54_polyhedral_evidence_core_consolidation.md
+```

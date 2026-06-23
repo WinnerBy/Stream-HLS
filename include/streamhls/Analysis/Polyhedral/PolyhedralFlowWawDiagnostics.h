@@ -2,6 +2,7 @@
 #define STREAMHLS_ANALYSIS_POLYHEDRAL_FLOW_WAW_DIAGNOSTICS_H
 
 #include "streamhls/Analysis/Polyhedral/IslObjectOwner.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
 
 #include "llvm/ADT/SmallVector.h"
 
@@ -40,6 +41,12 @@ struct PolyhedralFlowWawDiagnostic {
   unsigned relatedStructuralWawCount = 0;
   unsigned relatedStructuralWawId = 0;
   std::string evidenceConsistency;
+  std::string dependenceKindV2;
+  std::string dependenceCertainty;
+  std::string dependenceSource;
+  bool liveRelationAvailable = false;
+  std::string proofStatusV2;
+  llvm::SmallVector<PolyhedralEvidenceRef, 4> evidenceRefs;
 };
 
 struct PolyhedralFlowWawSummary {

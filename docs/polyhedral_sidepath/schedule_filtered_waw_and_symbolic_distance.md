@@ -23,3 +23,5 @@ Default pipeline and HLS C unchanged.
 ## Round 24
 
 WAW schedule filter (`isl_schedule_lex_lt`) uses `isl_schedule_tree` only when `schedule_semantics_class` is `faithful_simple_loop_nest` or `faithful_mixed_regular_nest`; otherwise `unknown_due_to_untrusted_schedule`. See `original_schedule_semantics_validation.md`.
+
+Round 28: WAW diagnostics add `dependence_kind_v2`=WAWStructural, `evidence_refs`, `proof_status_v2`. See `polyhedral_evidence_core_consolidation.md`.

@@ -39,3 +39,4 @@ must_dependence = strict WAW (no intermediate read on must path)
 `test/polyhedral_synthetic/flow_waw_*.mlir` — run with `enable-flow-waw` via baseline script `FLOW_WAW_KERNELS`.
 
 > Round 27: live `flowDependenceMap` + structural `relationMap`. See `live_isl_evidence_plumbing.md`.
+> Round 28: `evidence_refs`, `proof_status_v2`, structural WAW refs on flow diagnostics. See `polyhedral_evidence_core_consolidation.md`.

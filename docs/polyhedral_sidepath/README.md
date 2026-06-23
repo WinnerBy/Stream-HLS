@@ -45,6 +45,7 @@ Files:
 | `mixed_regular_schedule_tree_construction.md` | Mixed-regular loop-tree schedule builder (Round 25) |
 | `safe_flow_based_waw_diagnostics.md` | Guarded StrictWAW flow WAW experiment (Round 26) |
 | `live_isl_evidence_plumbing.md` | Live ISL ownership + fallback counters (Round 27) |
+| `polyhedral_evidence_core_consolidation.md` | Evidence core taxonomy + pair trust + readiness (Round 28) |
 | `reduction_diagnostics.md` | index: Round 9 detection + Round 20 legality |
 | `hls_preparation_plan.md` | HLS prep hints including reduction legality (Round 20) |
 | `regression_baseline.md` | sidepath regression summary expectations |

@@ -25,3 +25,5 @@ Section `array_banking_diagnostics.candidates[]` with optional fields; summary i
 ## Boundaries
 
 Diagnostics only. No memory partition transformation or HLS pragma generation.
+
+Round 28: banking diagnostics add `proof_status_v2` and `evidence_refs`. See `polyhedral_evidence_core_consolidation.md`.

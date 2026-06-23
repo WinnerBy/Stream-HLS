@@ -34,6 +34,10 @@ struct PolyhedralDependenceFact {
   std::string reason;
   PolyhedralDependenceFactMapStatus mapStatus =
       PolyhedralDependenceFactMapStatus::Unavailable;
+  std::string dependenceKindV2;
+  std::string dependenceCertainty;
+  std::string dependenceSource;
+  bool liveRelationAvailable = false;
 #if STREAMHLS_ENABLE_POLYHEDRAL
   OwnedIslMap relationMap;
 #endif

@@ -41,3 +41,5 @@ reduction_symbolic_distance.mlir
 ## Boundaries
 
 Diagnostics only. No accumulator privatization, FIFO, partition rewrite, or pipeline changes.
+
+Round 28: reduction candidates add `proof_status_v2` and `evidence_refs` to WAW/fact links. See `polyhedral_evidence_core_consolidation.md`.

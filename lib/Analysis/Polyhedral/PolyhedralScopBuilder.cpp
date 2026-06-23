@@ -12,6 +12,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
@@ -573,11 +574,13 @@ struct BuilderContext {
 
     auto islReadUnion = unionIslMaps(islReadMaps, scop.islCtxOwner);
     scop.islReadUnionMapText = islReadUnion.result.text;
+    scop.islReadUnionMap = std::move(islReadUnion.liveUnionMap);
     scop.islUnionReadEntries = islReadUnion.entries;
     mergeUnionStats(islReadUnion);
 
     auto islWriteUnion = unionIslMaps(islWriteMaps, scop.islCtxOwner);
     scop.islWriteUnionMapText = islWriteUnion.result.text;
+    scop.islWriteUnionMap = std::move(islWriteUnion.liveUnionMap);
     scop.islUnionWriteEntries = islWriteUnion.entries;
     mergeUnionStats(islWriteUnion);
 
@@ -668,6 +671,9 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
 
   if (options.computeFlowSmoke || options.dumpDataflowGraph)
     finalizeIslEvidenceSummary(ctx.scop);
+
+  if (options.computeFlowSmoke || options.dumpDataflowGraph)
+    finalizePolyhedralEvidenceCore(ctx.scop);
 
   return std::move(ctx.scop);
 }
