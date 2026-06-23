@@ -240,17 +240,20 @@ void mlir::streamhls::polyhedral::buildAccessFootprints(PolyhedralScop &scop,
     fp.memrefId = static_cast<int>(access.memrefId);
     fp.kind = accessKindToFootprintKind(access.kind);
 
-#if STREAMHLS_ENABLE_POLYHEDRAL
-    if (!ctxOwner.get()) {
+    if (access.guardKind != GuardKind::None &&
+        access.guardToDomainStatus != GuardToDomainStatus::Converted) {
       fp.status = PolyhedralFootprintStatus::Unavailable;
-      fp.reason = "isl_ctx unavailable";
+      fp.reason = access.guardToDomainReason.empty()
+                      ? "guarded access footprint unavailable"
+                      : access.guardToDomainReason;
       scop.accessFootprints.push_back(std::move(fp));
       continue;
     }
 
-    if (access.guardKind != GuardKind::None) {
+#if STREAMHLS_ENABLE_POLYHEDRAL
+    if (!ctxOwner.get()) {
       fp.status = PolyhedralFootprintStatus::Unavailable;
-      fp.reason = "guarded access footprint unavailable";
+      fp.reason = "isl_ctx unavailable";
       scop.accessFootprints.push_back(std::move(fp));
       continue;
     }

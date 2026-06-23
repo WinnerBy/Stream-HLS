@@ -228,3 +228,23 @@ analysis_docs/43_multidimensional_access_relation_correction.md
 ```
 
 Fix multidimensional access relation ISL conversion (domain/range column reorder). Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 18
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h
+lib/Analysis/Polyhedral/PolyhedralGuardDomain.cpp
+PolyhedralAccess.h: GuardToDomainStatus, guardToDomainReason
+PolyhedralScop.h: guardToDomainConvertedCount, guardToDomainFailedCount
+PolyhedralAccessFootprint.cpp: allow footprint when guard converted
+PolyhedralScopBuilder.cpp: finalizeGuardToDomainForAccess + summary
+PolyhedralDataflowGraph.cpp: unconverted vs converted guard edge handling
+PolyhedralAnalysisUtils.cpp: scf.if → GuardKind::Unknown
+PolyhedralDump.cpp: guard_to_domain status/reason/counts
+test/polyhedral_synthetic: guarded_positive_index, guarded_upper_bound,
+  guarded_2d_slice, guarded_disjoint_writes, guarded_unsupported
+docs/polyhedral_sidepath/guard_to_domain_conversion.md
+analysis_docs/44_guard_to_domain_conversion.md
+```
+
+Affine guard-to-domain conversion status and footprint enablement. Default pipeline and HLS C unchanged.

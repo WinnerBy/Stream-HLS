@@ -20,3 +20,5 @@
 `disjoint_writes`, `overlapping_writes`, `broadcast_equal_reads`, `partitioned_reads`, `footprint_unknown`
 
 Round 17 fixes 2D access relation ISL conversion (`43_multidimensional_access_relation_correction.md`).
+
+Round 18 enables guarded footprints when `guard_to_domain=converted` (`44_guard_to_domain_conversion.md`).

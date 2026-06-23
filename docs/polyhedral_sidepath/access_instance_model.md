@@ -46,3 +46,6 @@ Round 12: access counts appear in stable JSON `polyhedral_scop_summary`.
 
 Round 13 audit: locals/guards still block ISL conversion for some instances; see
 `polyhedral_core_audit.md`.
+
+Round 18: per-instance `guard_to_domain_status` / `guard_to_domain_reason`; guarded
+footprints available when conversion succeeds (`guard_to_domain_conversion.md`).

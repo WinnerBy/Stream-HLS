@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
@@ -208,6 +209,8 @@ struct BuilderContext {
     if (!relation) {
       instance.islRelationText =
           unavailableIslText("relation extraction failed");
+      finalizeGuardToDomainForAccess(instance, nullptr, false,
+                                       "relation extraction failed");
       return;
     }
 
@@ -226,6 +229,10 @@ struct BuilderContext {
       instance.islRelationText = islMap.text;
       if (!islMap.parseError.empty())
         instance.islRelationText += " (" + islMap.parseError + ")";
+      finalizeGuardToDomainForAccess(
+          instance, &*relation, false,
+          unsupportedReason.empty() ? extractUnavailableReason(islMap.text)
+                                    : unsupportedReason);
       return;
     }
 
@@ -235,10 +242,13 @@ struct BuilderContext {
     if (memrefRank > 0 && !validateAccessRelationIslMap(islMap.text, memrefRank)) {
       instance.islRelationText = unavailableIslText(
           "ISL map output rank mismatch vs memref rank");
+      finalizeGuardToDomainForAccess(instance, &*relation, false,
+                                       "ISL map output rank mismatch");
       return;
     }
 
     instance.islRelationText = islMap.text;
+    finalizeGuardToDomainForAccess(instance, &*relation, true, "");
   }
 
   void populateIslForStatement(PolyhedralStmt &stmt) {
@@ -604,6 +614,7 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   ctx.buildAccessCentricFallback();
   ctx.finalizeSharedLoadDiagnostics();
   ctx.computeCoverageReport();
+  updateScopGuardToDomainSummary(ctx.scop);
   ctx.buildUnionMaps();
   if (options.dumpDataflowGraph || options.dumpPartitionOpportunities ||
       options.dumpHlsPrepPlan) {

@@ -5,6 +5,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 
@@ -502,7 +503,7 @@ static std::string buildStreamabilityReason(
     if (edge.attributionStatus == PolyhedralEdgeAttributionStatus::Ambiguous)
       return "maybe-streamable: ambiguous memref attribution";
     if (edge.hasGuard)
-      return "maybe-streamable: exact RAW but guarded access requires predicate-aware FIFO";
+      return "maybe-streamable: exact RAW but unconverted guarded access requires predicate-aware FIFO";
     if (edge.requiresBroadcast) {
       if (edge.fanoutFootprintClass == "broadcast_candidate")
         return "maybe-streamable: equal read footprints suggest broadcast_candidate";
@@ -608,6 +609,7 @@ static void classifyFifoOpportunity(PolyhedralDataflowEdge &edge,
   }
 
   const PolyhedralDataflowNode *src = findNode(graph, edge.srcNodeId);
+  const PolyhedralDataflowNode *dst = findNode(graph, edge.dstNodeId);
   if (src && src->isReductionCandidate && edge.srcNodeId == edge.dstNodeId) {
     setFifo(PolyhedralFifoCandidate::Maybe, "unknown",
             "reduction candidate self-edge requires accumulator semantics");
@@ -620,6 +622,13 @@ static void classifyFifoOpportunity(PolyhedralDataflowEdge &edge,
   }
 
   if (edge.hasGuard) {
+    setFifo(PolyhedralFifoCandidate::Maybe, "unknown",
+            "guarded access not converted; predicate-aware FIFO required");
+    return;
+  }
+
+  if ((src && src->hasGuardedAccess && !src->hasUnconvertedGuardedAccess) ||
+      (dst && dst->hasGuardedAccess && !dst->hasUnconvertedGuardedAccess)) {
     setFifo(PolyhedralFifoCandidate::Maybe, "unknown",
             "guarded access converted but FIFO depth requires predicate-aware planning");
     return;
@@ -749,7 +758,8 @@ static PolyhedralDataflowEdge makeEdgeShell(unsigned edgeId, unsigned srcNodeId,
   const PolyhedralDataflowNode *src = findNode(graph, srcNodeId);
   const PolyhedralDataflowNode *dst = findNode(graph, dstNodeId);
   edge.hasGuard =
-      (src && src->hasGuardedAccess) || (dst && dst->hasGuardedAccess);
+      (src && src->hasUnconvertedGuardedAccess) ||
+      (dst && dst->hasUnconvertedGuardedAccess);
   edge.hasUnsupported =
       (src && src->hasIncompleteCoverage) || (dst && dst->hasIncompleteCoverage);
   return edge;
@@ -1160,8 +1170,11 @@ mlir::streamhls::polyhedral::buildPolyhedralDataflowGraph(
         appendUnique(node.readMemrefIds, access.memrefId);
       else if (access.kind == AccessKind::MustWrite)
         appendUnique(node.writeMemrefIds, access.memrefId);
-      if (access.guardKind != GuardKind::None)
+      if (access.guardKind != GuardKind::None) {
         node.hasGuardedAccess = true;
+        if (!accessGuardConverted(access))
+          node.hasUnconvertedGuardedAccess = true;
+      }
       if (!access.symbolNames.empty())
         node.hasSymbolicBounds = true;
       if (!isAvailableText(access.islRelationText))

@@ -24,6 +24,16 @@ enum class GuardKind {
   Unknown,
 };
 
+enum class GuardToDomainStatus {
+  NotGuarded,
+  Converted,
+  UnsupportedNonAffine,
+  OperandMappingFailed,
+  LocalOrFloordivUnsupported,
+  RelationUnavailable,
+  Unknown,
+};
+
 /// Registry entry for one original MLIR affine.load/store op.
 struct PolyhedralOriginalAccess {
   unsigned originalOpId = 0;
@@ -46,6 +56,8 @@ struct PolyhedralAccess {
   Value memref;
   AccessKind kind = AccessKind::Read;
   GuardKind guardKind = GuardKind::None;
+  GuardToDomainStatus guardToDomainStatus = GuardToDomainStatus::NotGuarded;
+  std::string guardToDomainReason;
   std::string accessTupleName;
   std::string affineMapText;
   std::string domainText;
@@ -59,6 +71,7 @@ struct PolyhedralAccess {
 
 const char *stringifyAccessKind(AccessKind kind);
 const char *stringifyGuardKind(GuardKind kind);
+const char *stringifyGuardToDomainStatus(GuardToDomainStatus status);
 
 } // namespace polyhedral
 } // namespace streamhls

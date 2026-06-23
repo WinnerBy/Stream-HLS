@@ -1,6 +1,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
 
 #include "mlir/Dialect/Affine/Analysis/AffineAnalysis.h"
+#include "mlir/Dialect/SCF/IR/SCF.h"
 #include "streamhls/Support/AffineMemAccess.h"
 
 #include "llvm/Support/raw_ostream.h"
@@ -67,6 +68,8 @@ GuardKind polyhedral::detectGuardKind(Operation *op, func::FuncOp func) {
        parent = parent->getParentOp()) {
     if (isa<affine::AffineIfOp>(parent))
       return GuardKind::AffineIf;
+    if (isa<scf::IfOp>(parent))
+      return GuardKind::Unknown;
   }
   return GuardKind::None;
 }

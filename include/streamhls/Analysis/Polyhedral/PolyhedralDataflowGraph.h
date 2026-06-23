@@ -64,6 +64,7 @@ struct PolyhedralDataflowNode {
   llvm::SmallVector<unsigned, 4> writeMemrefIds;
   unsigned loopDepth = 0;
   bool hasGuardedAccess = false;
+  bool hasUnconvertedGuardedAccess = false;
   bool hasSymbolicBounds = false;
   bool hasIncompleteCoverage = false;
   bool isReductionCandidate = false;

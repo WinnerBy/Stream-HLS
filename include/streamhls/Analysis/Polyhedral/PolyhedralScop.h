@@ -66,6 +66,8 @@ struct PolyhedralScop {
   bool localsSupported = false;
   bool relationInequalitiesSupported = true;
   bool guardedAccessSupported = false;
+  unsigned guardToDomainConvertedCount = 0;
+  unsigned guardToDomainFailedCount = 0;
   std::string unionKind = "isl_union";
   std::string ctxMode = "scop-local";
   std::string flowSmokeStatus = "skipped";

@@ -1435,6 +1435,10 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
      << (scop.relationInequalitiesSupported ? "true" : "false") << "\n";
   os << "    guarded_access_supported: "
      << (scop.guardedAccessSupported ? "true" : "false") << "\n";
+  os << "    guard_to_domain_converted_count: "
+     << scop.guardToDomainConvertedCount << "\n";
+  os << "    guard_to_domain_failed_count: "
+     << scop.guardToDomainFailedCount << "\n";
   os << "    union_kind: " << scop.unionKind << "\n";
   os << "    ctx_mode: " << scop.ctxMode << "\n";
   if (!scop.scopSymbolNames.empty()) {
@@ -1542,6 +1546,12 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
          << ")"
          << " kind=" << stringifyAccessKind(instance.kind)
          << " guard=" << stringifyGuardKind(instance.guardKind);
+      if (instance.guardKind != GuardKind::None) {
+        os << " guard_to_domain="
+           << stringifyGuardToDomainStatus(instance.guardToDomainStatus);
+        if (!instance.guardToDomainReason.empty())
+          os << " (" << instance.guardToDomainReason << ")";
+      }
       if (instance.isClonedInstance)
         os << " cloned";
       os << "\n";
@@ -1623,6 +1633,10 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
      << (scop.relationInequalitiesSupported ? "true" : "false")
      << ",\n    \"guarded_access_supported\": "
      << (scop.guardedAccessSupported ? "true" : "false")
+     << ",\n    \"guard_to_domain_converted_count\": "
+     << scop.guardToDomainConvertedCount
+     << ",\n    \"guard_to_domain_failed_count\": "
+     << scop.guardToDomainFailedCount
      << ",\n    \"union_kind\": ";
   printJsonString(scop.unionKind, os);
   os << ",\n    \"ctx_mode\": ";
@@ -1738,6 +1752,11 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     printJsonString(stringifyAccessKind(instance.kind), os);
     os << ", \"guard\": ";
     printJsonString(stringifyGuardKind(instance.guardKind), os);
+    os << ", \"guard_to_domain_status\": ";
+    printJsonString(stringifyGuardToDomainStatus(instance.guardToDomainStatus),
+                    os);
+    os << ", \"guard_to_domain_reason\": ";
+    printJsonString(instance.guardToDomainReason, os);
     os << ", \"is_cloned_instance\": "
        << (instance.isClonedInstance ? "true" : "false");
     if (instance.clonedFromAccessInstanceId)

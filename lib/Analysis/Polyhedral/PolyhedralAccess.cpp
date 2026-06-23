@@ -27,3 +27,23 @@ const char *polyhedral::stringifyGuardKind(GuardKind kind) {
   }
   return "unknown";
 }
+
+const char *polyhedral::stringifyGuardToDomainStatus(GuardToDomainStatus status) {
+  switch (status) {
+  case GuardToDomainStatus::NotGuarded:
+    return "not_guarded";
+  case GuardToDomainStatus::Converted:
+    return "converted";
+  case GuardToDomainStatus::UnsupportedNonAffine:
+    return "unsupported_non_affine";
+  case GuardToDomainStatus::OperandMappingFailed:
+    return "operand_mapping_failed";
+  case GuardToDomainStatus::LocalOrFloordivUnsupported:
+    return "local_or_floordiv_unsupported";
+  case GuardToDomainStatus::RelationUnavailable:
+    return "relation_unavailable";
+  case GuardToDomainStatus::Unknown:
+    return "unknown";
+  }
+  return "unknown";
+}

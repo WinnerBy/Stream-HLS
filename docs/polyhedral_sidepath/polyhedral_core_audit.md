@@ -43,3 +43,7 @@ These outputs are **heuristic diagnostics**, not transformation legality evidenc
 ```
 
 Default pipeline and HLS C emit: unchanged.
+
+## Round 18 update
+
+`guardedAccessSupported` is now set from per-access `guard_to_domain` conversion status. `affine.if` guards merged by MLIR into access relations can produce ISL footprints; `scf.if` remains unsupported.

@@ -36,6 +36,11 @@ SYNTHETIC_KERNELS=(
   init_update_final
   non_reduction_same_memref
   guarded_accumulator
+  guarded_positive_index
+  guarded_upper_bound
+  guarded_2d_slice
+  guarded_disjoint_writes
+  guarded_unsupported
 )
 
 SELECTED_POLYBENCH=(
