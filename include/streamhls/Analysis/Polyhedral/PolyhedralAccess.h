@@ -3,6 +3,7 @@
 
 #include "mlir/IR/Operation.h"
 #include "mlir/IR/Value.h"
+#include "streamhls/Analysis/Polyhedral/IslObjectOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralIds.h"
 
 #include <optional>
@@ -64,6 +65,9 @@ struct PolyhedralAccess {
   std::string effectiveDomainText;
   std::string relationText;
   std::string islRelationText;
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  OwnedIslMap islRelationMap;
+#endif
   bool isClonedInstance = false;
   std::optional<unsigned> clonedFromAccessInstanceId;
   llvm::SmallVector<std::string, 4> symbolNames;

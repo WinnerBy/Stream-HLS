@@ -211,7 +211,7 @@ classifyStreamability(const PolyhedralDataflowEdge &edge,
                       const PolyhedralDataflowGraph &graph);
 
 PolyhedralDataflowGraph
-buildPolyhedralDataflowGraph(const PolyhedralScop &scop);
+buildPolyhedralDataflowGraph(PolyhedralScop &scop);
 
 } // namespace polyhedral
 } // namespace streamhls

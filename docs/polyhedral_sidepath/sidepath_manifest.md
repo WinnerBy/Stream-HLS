@@ -368,3 +368,15 @@ test/polyhedral_synthetic/flow_waw_*.mlir (4 kernels)
 docs/polyhedral_sidepath/safe_flow_based_waw_diagnostics.md
 analysis_docs/52_safe_flow_based_waw_diagnostics.md
 ```
+
+## Added/Updated Round 27
+
+```text
+IslObjectOwner.h/cpp (OwnedIslMap/Set/UnionMap)
+PolyhedralIslEvidence.h/cpp (resolveAccessRelationMap, isl_evidence_summary)
+PolyhedralScop.islCtxOwner + derivedScheduleMap live object
+PolyhedralAccess.islRelationMap, WAW/flow live relation maps
+test/polyhedral_synthetic/live_isl_*.mlir (3 kernels)
+docs/polyhedral_sidepath/live_isl_evidence_plumbing.md
+analysis_docs/53_live_isl_evidence_plumbing.md
+```

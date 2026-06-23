@@ -28,27 +28,6 @@ const char *mlir::streamhls::polyhedral::stringifyDependenceFactMapStatus(
 
 #if STREAMHLS_ENABLE_POLYHEDRAL
 
-OwnedIslMap::OwnedIslMap(isl_map *map) : map(map) {}
-
-OwnedIslMap::OwnedIslMap(OwnedIslMap &&other) noexcept : map(other.map) {
-  other.map = nullptr;
-}
-
-OwnedIslMap &OwnedIslMap::operator=(OwnedIslMap &&other) noexcept {
-  if (this != &other) {
-    if (map)
-      isl_map_free(map);
-    map = other.map;
-    other.map = nullptr;
-  }
-  return *this;
-}
-
-OwnedIslMap::~OwnedIslMap() {
-  if (map)
-    isl_map_free(map);
-}
-
 namespace {
 
 static bool parseStmtTupleName(llvm::StringRef name, unsigned &stmtId) {

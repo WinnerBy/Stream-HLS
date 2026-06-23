@@ -278,7 +278,8 @@ computeKindDependence(const PolyhedralScop &scop,
                       IslCtxOwner &ctxOwner, DependenceKind kind,
                       bool experimental,
                       llvm::SmallVectorImpl<PolyhedralDependenceFact> *outFacts,
-                      unsigned &nextFactId) {
+                      unsigned &nextFactId,
+                      PolyhedralIslEvidenceSummary *evidenceSummary) {
   PolyhedralDependenceResult result;
   DependenceCompleteness kindCov =
       kindCompleteness(scop, kind, scop.coverage);
@@ -294,8 +295,8 @@ computeKindDependence(const PolyhedralScop &scop,
   isl_union_map *readMap = readUnionMap(ctx, scop.islReadUnionMapText);
   isl_union_map *writeMap = readUnionMap(ctx, scop.islWriteUnionMapText);
   llvm::StringRef scheduleSource;
-  isl_union_map *scheduleMap =
-      resolveDependenceScheduleMap(scop, ctxOwner, scheduleSource);
+  isl_union_map *scheduleMap = resolveDependenceScheduleMap(
+      scop, ctxOwner, scheduleSource, evidenceSummary);
 
   isl_union_map *sink = nullptr;
   isl_union_map *source = nullptr;
@@ -376,21 +377,19 @@ computeKindDependence(const PolyhedralScop &scop,
 
 mlir::streamhls::polyhedral::PolyhedralDependenceDiagnostics
 mlir::streamhls::polyhedral::computeDependenceDiagnostics(
-    const PolyhedralScop &scop, IslCtxOwner &ctxOwner,
+    PolyhedralScop &scop, IslCtxOwner &ctxOwner,
     llvm::SmallVectorImpl<PolyhedralDependenceFact> *outFacts) {
   PolyhedralDependenceDiagnostics diagnostics;
   diagnostics.enabled = true;
   diagnostics.coverage = buildDependenceCoverage(scop);
 
   unsigned nextFactId = 0;
-  diagnostics.raw = computeKindDependence(scop, diagnostics.coverage, ctxOwner,
-                                          DependenceKind::RAW,
-                                          /*experimental=*/false, outFacts,
-                                          nextFactId);
-  diagnostics.war = computeKindDependence(scop, diagnostics.coverage, ctxOwner,
-                                          DependenceKind::WAR,
-                                          /*experimental=*/true, outFacts,
-                                          nextFactId);
+  diagnostics.raw = computeKindDependence(
+      scop, diagnostics.coverage, ctxOwner, DependenceKind::RAW,
+      /*experimental=*/false, outFacts, nextFactId, &scop.islEvidenceSummary);
+  diagnostics.war = computeKindDependence(
+      scop, diagnostics.coverage, ctxOwner, DependenceKind::WAR,
+      /*experimental=*/true, outFacts, nextFactId, &scop.islEvidenceSummary);
 
   return diagnostics;
 }

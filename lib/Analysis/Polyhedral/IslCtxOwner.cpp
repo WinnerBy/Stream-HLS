@@ -18,3 +18,22 @@ IslCtxOwner::~IslCtxOwner() {
     isl_ctx_free(ctx);
 #endif
 }
+
+IslCtxOwner::IslCtxOwner(IslCtxOwner &&other) noexcept {
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  ctx = other.ctx;
+  other.ctx = nullptr;
+#endif
+}
+
+IslCtxOwner &IslCtxOwner::operator=(IslCtxOwner &&other) noexcept {
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  if (this != &other) {
+    if (ctx)
+      isl_ctx_free(ctx);
+    ctx = other.ctx;
+    other.ctx = nullptr;
+  }
+#endif
+  return *this;
+}

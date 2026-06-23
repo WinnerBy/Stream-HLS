@@ -6,6 +6,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
@@ -737,7 +738,7 @@ findDependenceFact(const PolyhedralScop &scop, int factId) {
 
 static PolyhedralDistanceVector
 computeEdgeDistance(const PolyhedralDataflowEdge &edge,
-                    const PolyhedralScop &scop) {
+                    PolyhedralScop &scop) {
 #if STREAMHLS_ENABLE_POLYHEDRAL
   if (edge.dependenceFactId >= 0) {
     const PolyhedralDependenceFact *fact =
@@ -747,6 +748,8 @@ computeEdgeDistance(const PolyhedralDataflowEdge &edge,
       return computeDependenceDistanceFromMap(fact->relationMap.get());
   }
 #endif
+  recordTextReparseFallback(scop.islEvidenceSummary, "distance",
+                            "PDFG edge distance text fallback");
   return computeDependenceDistanceVector(edge.relationText);
 }
 
@@ -759,8 +762,7 @@ static void applyFanoutFootprintRefinement(PolyhedralDataflowEdge &edge,
   edge.fanoutFootprintClass = stringifyMemrefFanoutFootprintKind(kind);
 }
 
-static void finalizeEdge(PolyhedralDataflowEdge &edge,
-                         const PolyhedralScop &scop,
+static void finalizeEdge(PolyhedralDataflowEdge &edge, PolyhedralScop &scop,
                          const PolyhedralDataflowGraph &graph,
                          const WawHazardSummary &hazards) {
   PolyhedralDistanceVector distance = computeEdgeDistance(edge, scop);
@@ -1206,7 +1208,7 @@ mlir::streamhls::polyhedral::classifyStreamability(
 
 PolyhedralDataflowGraph
 mlir::streamhls::polyhedral::buildPolyhedralDataflowGraph(
-    const PolyhedralScop &scop) {
+    PolyhedralScop &scop) {
   PolyhedralDataflowGraph graph;
   graph.enabled = true;
 

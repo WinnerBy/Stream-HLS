@@ -18,6 +18,8 @@ public:
   ~IslCtxOwner();
   IslCtxOwner(const IslCtxOwner &) = delete;
   IslCtxOwner &operator=(const IslCtxOwner &) = delete;
+  IslCtxOwner(IslCtxOwner &&) noexcept;
+  IslCtxOwner &operator=(IslCtxOwner &&) noexcept;
 
 #if STREAMHLS_ENABLE_POLYHEDRAL
   isl_ctx *get() const { return ctx; }

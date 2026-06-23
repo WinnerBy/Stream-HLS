@@ -1,6 +1,7 @@
 #ifndef STREAMHLS_ANALYSIS_POLYHEDRAL_DEPENDENCE_FACT_H
 #define STREAMHLS_ANALYSIS_POLYHEDRAL_DEPENDENCE_FACT_H
 
+#include "streamhls/Analysis/Polyhedral/IslObjectOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 
 #include "llvm/ADT/SmallVector.h"
@@ -8,7 +9,6 @@
 #include <string>
 
 #if STREAMHLS_ENABLE_POLYHEDRAL
-struct isl_map;
 struct isl_union_map;
 #endif
 
@@ -22,31 +22,6 @@ enum class PolyhedralDependenceFactMapStatus {
 };
 
 const char *stringifyDependenceFactMapStatus(PolyhedralDependenceFactMapStatus status);
-
-#if STREAMHLS_ENABLE_POLYHEDRAL
-/// Owns one ISL map copied into the scop-local context. Move-only RAII.
-class OwnedIslMap {
-public:
-  OwnedIslMap() = default;
-  explicit OwnedIslMap(isl_map *map);
-  OwnedIslMap(OwnedIslMap &&other) noexcept;
-  OwnedIslMap &operator=(OwnedIslMap &&other) noexcept;
-  OwnedIslMap(const OwnedIslMap &) = delete;
-  OwnedIslMap &operator=(const OwnedIslMap &) = delete;
-  ~OwnedIslMap();
-
-  isl_map *get() const { return map; }
-  bool isValid() const { return map != nullptr; }
-
-private:
-  isl_map *map = nullptr;
-};
-#else
-class OwnedIslMap {
-public:
-  bool isValid() const { return false; }
-};
-#endif
 
 struct PolyhedralDependenceFact {
   unsigned factId = 0;

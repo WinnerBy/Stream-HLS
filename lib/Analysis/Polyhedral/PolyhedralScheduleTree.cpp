@@ -1,6 +1,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 
@@ -433,12 +434,12 @@ void mlir::streamhls::polyhedral::buildOriginalIslSchedule(
 
   scop.originalSchedule = OwnedIslSchedule(sched);
   scop.originalScheduleText = scop.originalSchedule.toString();
+  scop.derivedScheduleMap = OwnedIslUnionMap{};
 
   isl_union_map *derived = isl_schedule_get_map(isl_schedule_copy(sched));
   if (derived) {
-    scop.derivedScheduleMapText =
-        islObjectToCString(isl_union_map_to_str(derived));
-    isl_union_map_free(derived);
+    scop.derivedScheduleMap = OwnedIslUnionMap(derived);
+    scop.derivedScheduleMapText = scop.derivedScheduleMap.toString();
   } else {
     scop.derivedScheduleMapText =
         unavailableIslText("isl_schedule_get_map failed");
@@ -482,15 +483,24 @@ void mlir::streamhls::polyhedral::buildOriginalIslSchedule(
 
 isl_union_map *mlir::streamhls::polyhedral::resolveDependenceScheduleMap(
     const PolyhedralScop &scop, IslCtxOwner &ctxOwner,
-    llvm::StringRef &scheduleSourceOut) {
+    llvm::StringRef &scheduleSourceOut,
+    PolyhedralIslEvidenceSummary *evidenceSummary) {
   scheduleSourceOut = "unavailable";
   isl_ctx *ctx = ctxOwner.get();
   if (!ctx)
     return nullptr;
 
+  if (isScheduleTreeSemanticsFaithful(scop) && scop.derivedScheduleMap) {
+    scheduleSourceOut = "isl_schedule_tree";
+    return scop.derivedScheduleMap.copy();
+  }
+
   if (isScheduleTreeSemanticsFaithful(scop) &&
       isAvailableText(scop.derivedScheduleMapText)) {
     scheduleSourceOut = "isl_schedule_tree";
+    if (evidenceSummary)
+      recordTextReparseFallback(*evidenceSummary, "schedule",
+                                "derived schedule map text reparse");
     isl_union_map *fromTree =
         isl_union_map_read_from_str(ctx, scop.derivedScheduleMapText.c_str());
     if (fromTree)
@@ -507,6 +517,9 @@ isl_union_map *mlir::streamhls::polyhedral::resolveDependenceScheduleMap(
   if (isAvailableText(scop.islScheduleUnionMapText) &&
       scop.islUnionScheduleEntries > 0) {
     scheduleSourceOut = "legacy_flat_map_fallback";
+    if (evidenceSummary)
+      recordTextReparseFallback(*evidenceSummary, "schedule",
+                                "legacy schedule union map text reparse");
     return isl_union_map_read_from_str(ctx, scop.islScheduleUnionMapText.c_str());
   }
 

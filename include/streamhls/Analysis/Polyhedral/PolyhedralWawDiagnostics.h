@@ -2,6 +2,7 @@
 #define STREAMHLS_ANALYSIS_POLYHEDRAL_WAW_DIAGNOSTICS_H
 
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
+#include "streamhls/Analysis/Polyhedral/IslObjectOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
 
 #include "llvm/ADT/SmallVector.h"
@@ -43,6 +44,9 @@ struct PolyhedralWawDiagnostic {
   PolyhedralWawStatus status = PolyhedralWawStatus::Unknown;
   PolyhedralWawScheduleFilter scheduleFilter = PolyhedralWawScheduleFilter::Unknown;
   std::string relationText;
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  OwnedIslMap relationMap;
+#endif
   std::string reason;
   std::string proofStatus;
   std::string missingEvidence;

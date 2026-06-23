@@ -71,7 +71,7 @@ struct PolyhedralDependenceDiagnostics {
 };
 
 PolyhedralDependenceDiagnostics
-computeDependenceDiagnostics(const PolyhedralScop &scop, IslCtxOwner &ctxOwner,
+computeDependenceDiagnostics(PolyhedralScop &scop, IslCtxOwner &ctxOwner,
                              llvm::SmallVectorImpl<PolyhedralDependenceFact>
                                  *outFacts = nullptr);
 

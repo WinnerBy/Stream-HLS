@@ -4,15 +4,12 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
+#include "streamhls/Analysis/Polyhedral/IslObjectOwner.h"
 
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
 
 #include <string>
-
-#if STREAMHLS_ENABLE_POLYHEDRAL
-struct isl_set;
-#endif
 
 namespace mlir {
 namespace streamhls {
@@ -61,31 +58,6 @@ const char *stringifyFootprintKind(PolyhedralFootprintKind kind);
 const char *stringifyFootprintOverlapKind(PolyhedralFootprintOverlapKind kind);
 const char *stringifyMemrefWawHazardStatus(PolyhedralMemrefWawHazardStatus status);
 const char *stringifyMemrefFanoutFootprintKind(PolyhedralMemrefFanoutFootprintKind kind);
-
-#if STREAMHLS_ENABLE_POLYHEDRAL
-/// Owns one ISL set in the scop-local context. Move-only RAII.
-class OwnedIslSet {
-public:
-  OwnedIslSet() = default;
-  explicit OwnedIslSet(isl_set *set);
-  OwnedIslSet(OwnedIslSet &&other) noexcept;
-  OwnedIslSet &operator=(OwnedIslSet &&other) noexcept;
-  OwnedIslSet(const OwnedIslSet &) = delete;
-  OwnedIslSet &operator=(const OwnedIslSet &) = delete;
-  ~OwnedIslSet();
-
-  isl_set *get() const { return set; }
-  bool isValid() const { return set != nullptr; }
-
-private:
-  isl_set *set = nullptr;
-};
-#else
-class OwnedIslSet {
-public:
-  bool isValid() const { return false; }
-};
-#endif
 
 struct PolyhedralAccessFootprint {
   unsigned footprintId = 0;

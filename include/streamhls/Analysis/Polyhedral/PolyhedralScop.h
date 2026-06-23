@@ -10,9 +10,11 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
+#include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/IslScheduleOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
@@ -25,6 +27,7 @@ namespace streamhls {
 namespace polyhedral {
 
 struct PolyhedralScop {
+  IslCtxOwner islCtxOwner;
   func::FuncOp func;
   std::string functionName;
   std::string stageName;
@@ -63,6 +66,7 @@ struct PolyhedralScop {
   PolyhedralWawDiagnosticsSummary wawDiagnosticsSummary;
   llvm::SmallVector<PolyhedralFlowWawDiagnostic, 32> flowWawDiagnostics;
   PolyhedralFlowWawSummary flowWawSummary;
+  PolyhedralIslEvidenceSummary islEvidenceSummary;
 
   std::string unionDomainText;
   std::string readUnionMapText;
@@ -74,6 +78,7 @@ struct PolyhedralScop {
   std::string islScheduleUnionMapText;
 
   OwnedIslSchedule originalSchedule;
+  OwnedIslUnionMap derivedScheduleMap;
   std::string originalScheduleText;
   std::string originalScheduleStatus = "unavailable";
   std::string originalScheduleReason;

@@ -3,6 +3,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralBuildOptions.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
@@ -291,8 +292,8 @@ void mlir::streamhls::polyhedral::buildFlowWawDiagnostics(
   isl_ctx_reset_error(ctx);
 
   llvm::StringRef scheduleSource;
-  isl_union_map *scheduleMap =
-      resolveDependenceScheduleMap(scop, ctxOwner, scheduleSource);
+  isl_union_map *scheduleMap = resolveDependenceScheduleMap(
+      scop, ctxOwner, scheduleSource, &outScop.islEvidenceSummary);
   isl_union_map *writeMap =
       readUnionMap(ctx, scop.islWriteUnionMapText);
   isl_union_map *readMap = readUnionMap(ctx, scop.islReadUnionMapText);
@@ -344,6 +345,10 @@ void mlir::streamhls::polyhedral::buildFlowWawDiagnostics(
                             flowEmpty ? "strict WAW must flow dependence empty"
                                       : "strict WAW must flow dependence exists",
                             scheduleSource, flowText);
+  outScop.flowWawDiagnostics.front().flowDependenceMap =
+      OwnedIslUnionMap(flowDep);
+  flowDep = nullptr;
+  isl_union_map *flowDepLive = outScop.flowWawDiagnostics.front().flowDependenceMap.get();
   updateSummaryForStatus(outScop.flowWawSummary, scopStatus);
   outScop.flowBasedWawStatus = stringifyFlowWawStatus(scopStatus);
 
@@ -376,15 +381,22 @@ void mlir::streamhls::polyhedral::buildFlowWawDiagnostics(
     if (!srcAccess || !dstAccess)
       continue;
 
-    isl_map *srcWrite = readIslMap(ctx, srcAccess->islRelationText);
-    isl_map *dstWrite = readIslMap(ctx, dstAccess->islRelationText);
-    isl_map *sameElement = buildSameElementWriteRelation(srcWrite, dstWrite);
-    if (srcWrite)
-      isl_map_free(srcWrite);
-    if (dstWrite)
-      isl_map_free(dstWrite);
+    isl_map *pairMap = waw.relationMap.isValid()
+                           ? waw.relationMap.copy()
+                           : nullptr;
+    if (!pairMap) {
+      isl_map *srcWrite = resolveAccessRelationMap(
+          *srcAccess, ctx, &outScop.islEvidenceSummary, "flow_waw");
+      isl_map *dstWrite = resolveAccessRelationMap(
+          *dstAccess, ctx, &outScop.islEvidenceSummary, "flow_waw");
+      pairMap = buildSameElementWriteRelation(srcWrite, dstWrite);
+      if (srcWrite)
+        isl_map_free(srcWrite);
+      if (dstWrite)
+        isl_map_free(dstWrite);
+    }
 
-    bool flowPairExists = unionMapIntersectsPair(flowDep, sameElement);
+    bool flowPairExists = unionMapIntersectsPair(flowDepLive, pairMap);
     bool structuralExists = waw.status == PolyhedralWawStatus::Exists;
     std::string consistency = classifyEvidenceConsistency(
         true, structuralExists, flowPairExists);
@@ -408,10 +420,11 @@ void mlir::streamhls::polyhedral::buildFlowWawDiagnostics(
         break;
       }
     }
-    if (sameElement)
-      isl_map_free(sameElement);
+    if (pairMap)
+      isl_map_free(pairMap);
   }
 
-  isl_union_map_free(flowDep);
+  if (flowDep)
+    isl_union_map_free(flowDep);
 #endif
 }

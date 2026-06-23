@@ -73,6 +73,9 @@ SYNTHETIC_KERNELS=(
   schedule_mixed_sequential_loops
   schedule_mixed_unsupported_irregular
   flow_waw_disabled_default
+  live_isl_no_text_reparse_basic
+  live_isl_waw_maps
+  live_isl_schedule_map
 )
 
 FLOW_WAW_KERNELS=(

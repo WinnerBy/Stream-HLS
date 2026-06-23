@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
@@ -128,6 +129,11 @@ static isl_map *readIslMap(isl_ctx *ctx, llvm::StringRef text) {
   return isl_map_read_from_str(ctx, text.str().c_str());
 }
 
+static isl_map *resolveWriteMap(const PolyhedralAccess &access, isl_ctx *ctx,
+                                PolyhedralIslEvidenceSummary *summary) {
+  return resolveAccessRelationMap(access, ctx, summary, "waw");
+}
+
 static isl_map *buildSameElementWriteRelation(isl_map *srcWrite,
                                             isl_map *dstWrite) {
   if (!srcWrite || !dstWrite)
@@ -199,8 +205,8 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
   }
 
   llvm::StringRef scheduleSource;
-  isl_union_map *scheduleUnion =
-      resolveDependenceScheduleMap(scop, ctxOwner, scheduleSource);
+  isl_union_map *scheduleUnion = resolveDependenceScheduleMap(
+      scop, ctxOwner, scheduleSource, &scop.islEvidenceSummary);
   isl_union_map *scheduleOrderUnion = nullptr;
   const bool scheduleTreeTrusted = isScheduleTreeSemanticsFaithful(scop);
   const bool scheduleTreeActive = scheduleSource == "isl_schedule_tree";
@@ -308,8 +314,8 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
       const PolyhedralStmt &srcStmt = scop.statements[srcAccess.stmtId];
       const PolyhedralStmt &dstStmt = scop.statements[dstAccess.stmtId];
 
-      isl_map *srcMap = readIslMap(ctx, srcAccess.islRelationText);
-      isl_map *dstMap = readIslMap(ctx, dstAccess.islRelationText);
+      isl_map *srcMap = resolveWriteMap(srcAccess, ctx, &scop.islEvidenceSummary);
+      isl_map *dstMap = resolveWriteMap(dstAccess, ctx, &scop.islEvidenceSummary);
       if (!srcMap || !dstMap) {
         if (srcMap)
           isl_map_free(srcMap);
@@ -398,8 +404,10 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
             scheduleSource.str() + "; schedule_filter=isl_schedule_lex_lt";
         ++scop.wawDiagnosticsSummary.wawRelationExistsCount;
         isl_map *orderedMap = isl_map_from_union_map(isl_union_map_copy(ordered));
-        if (orderedMap)
+        if (orderedMap) {
+          diag.relationMap = OwnedIslMap(isl_map_copy(orderedMap));
           wawUnion = unionMapsInto(wawUnion, isl_map_copy(orderedMap));
+        }
 
         if (outFacts && orderedMap) {
           PolyhedralDependenceFact fact;
@@ -475,6 +483,7 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
           "with lexical_stmt_order; schedule_source=legacy_flat_map_fallback";
       ++scop.wawDiagnosticsSummary.wawRelationExistsCount;
 
+      diag.relationMap = OwnedIslMap(isl_map_copy(sameElement));
       wawUnion = unionMapsInto(wawUnion, sameElement);
 
       if (outFacts) {

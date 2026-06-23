@@ -11,6 +11,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 
 using namespace mlir;
@@ -1656,6 +1657,35 @@ static void printSidepathSummaryBlocks(const PolyhedralScop &scop,
   os << ",\n    \"skipped_instances\": "
      << (computeDeps ? scop.dependences.coverage.skippedInstances : 0)
      << "\n  },\n";
+
+  const PolyhedralIslEvidenceSummary &islEv = scop.islEvidenceSummary;
+  os << "  \"isl_evidence_summary\": {\n";
+  os << "    \"live_isl_dependence_map_count\": "
+     << (computeDeps ? islEv.liveIslDependenceMapCount : 0)
+     << ",\n    \"live_isl_footprint_set_count\": "
+     << (computeDeps ? islEv.liveIslFootprintSetCount : 0)
+     << ",\n    \"live_isl_schedule_map_available\": "
+     << (islEv.liveIslScheduleMapAvailable ? "true" : "false")
+     << ",\n    \"live_isl_waw_relation_count\": "
+     << (computeDeps ? islEv.liveIslWawRelationCount : 0)
+     << ",\n    \"live_isl_flow_waw_map_count\": "
+     << (computeDeps ? islEv.liveIslFlowWawMapCount : 0)
+     << ",\n    \"text_reparse_fallback_count\": "
+     << islEv.textReparseFallbackCount
+     << ",\n    \"text_reparse_fallback_distance_count\": "
+     << islEv.textReparseFallbackDistanceCount
+     << ",\n    \"text_reparse_fallback_waw_count\": "
+     << islEv.textReparseFallbackWawCount
+     << ",\n    \"text_reparse_fallback_footprint_count\": "
+     << islEv.textReparseFallbackFootprintCount
+     << ",\n    \"fallback_reasons\": [";
+  for (auto it = islEv.fallbackReasons.begin();
+       it != islEv.fallbackReasons.end(); ++it) {
+    if (it != islEv.fallbackReasons.begin())
+      os << ", ";
+    printJsonString(*it, os);
+  }
+  os << "]\n  },\n";
 
   os << "  \"pdfg_summary\": {\n";
   os << "    \"status\": ";

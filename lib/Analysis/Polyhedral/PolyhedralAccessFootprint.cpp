@@ -2,6 +2,7 @@
 
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
@@ -94,27 +95,6 @@ const char *mlir::streamhls::polyhedral::stringifyMemrefFanoutFootprintKind(
 }
 
 #if STREAMHLS_ENABLE_POLYHEDRAL
-
-OwnedIslSet::OwnedIslSet(isl_set *set) : set(set) {}
-
-OwnedIslSet::OwnedIslSet(OwnedIslSet &&other) noexcept : set(other.set) {
-  other.set = nullptr;
-}
-
-OwnedIslSet &OwnedIslSet::operator=(OwnedIslSet &&other) noexcept {
-  if (this != &other) {
-    if (set)
-      isl_set_free(set);
-    set = other.set;
-    other.set = nullptr;
-  }
-  return *this;
-}
-
-OwnedIslSet::~OwnedIslSet() {
-  if (set)
-    isl_set_free(set);
-}
 
 namespace {
 
@@ -259,20 +239,12 @@ void mlir::streamhls::polyhedral::buildAccessFootprints(PolyhedralScop &scop,
       continue;
     }
 
-    llvm::StringRef relText = access.islRelationText;
-    if (!isAvailableRelationText(relText))
-      relText = access.relationText;
-    if (!isAvailableRelationText(relText)) {
-      fp.status = PolyhedralFootprintStatus::Unavailable;
-      fp.reason = "access relation unavailable";
-      scop.accessFootprints.push_back(std::move(fp));
-      continue;
-    }
-
-    isl_map *map = isl_map_read_from_str(ctxOwner.get(), relText.str().c_str());
+    isl_map *map = resolveAccessRelationMap(access, ctxOwner.get(),
+                                            &scop.islEvidenceSummary,
+                                            "footprint");
     if (!map) {
       fp.status = PolyhedralFootprintStatus::Unavailable;
-      fp.reason = "isl_map_read_from_str failed";
+      fp.reason = "access relation unavailable";
       scop.accessFootprints.push_back(std::move(fp));
       continue;
     }

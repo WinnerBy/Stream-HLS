@@ -1,6 +1,8 @@
 #ifndef STREAMHLS_ANALYSIS_POLYHEDRAL_FLOW_WAW_DIAGNOSTICS_H
 #define STREAMHLS_ANALYSIS_POLYHEDRAL_FLOW_WAW_DIAGNOSTICS_H
 
+#include "streamhls/Analysis/Polyhedral/IslObjectOwner.h"
+
 #include "llvm/ADT/SmallVector.h"
 
 #include <string>
@@ -32,6 +34,9 @@ struct PolyhedralFlowWawDiagnostic {
   std::string reason;
   std::string scheduleSource;
   std::string flowDependenceText;
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  OwnedIslUnionMap flowDependenceMap;
+#endif
   unsigned relatedStructuralWawCount = 0;
   unsigned relatedStructuralWawId = 0;
   std::string evidenceConsistency;

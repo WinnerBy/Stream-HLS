@@ -7,6 +7,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
@@ -21,6 +22,10 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/Support/FormatVariadic.h"
 #include "llvm/Support/raw_ostream.h"
+
+#if STREAMHLS_ENABLE_POLYHEDRAL
+#include "isl/map.h"
+#endif
 
 #include <string>
 
@@ -85,7 +90,6 @@ struct BuilderContext {
   func::FuncOp func;
   PolyhedralScop scop;
   PolyhedralBuildOptions options;
-  IslCtxOwner islCtx;
   DenseMap<Operation *, unsigned> originalOpIndex;
   DenseMap<unsigned, SmallVector<unsigned, 4>> instancesByOriginalOpId;
   DenseSet<Operation *> storesWithWriteRootedStmt;
@@ -181,7 +185,7 @@ struct BuilderContext {
       instance.clonedFromAccessInstanceId = firstInstanceId;
     }
 
-    scop.accessInstances.push_back(instance);
+    scop.accessInstances.push_back(std::move(instance));
     instancesByOriginalOpId[originalOpId].push_back(instance.accessInstanceId);
     return instance.accessInstanceId;
   }
@@ -228,7 +232,7 @@ struct BuilderContext {
     }
 
     auto islMap = convertRelationToIslMap(*relation, stmtTuple,
-                                          instance.accessTupleName, islCtx,
+                                          instance.accessTupleName, scop.islCtxOwner,
                                           unsupportedReason);
     instance.symbolNames = islMap.symbolNames;
     if (!islMap.parsed) {
@@ -254,6 +258,9 @@ struct BuilderContext {
     }
 
     instance.islRelationText = islMap.text;
+    if (isl_map *liveMap =
+            isl_map_read_from_str(scop.islCtxOwner.get(), islMap.text.c_str()))
+      instance.islRelationMap = OwnedIslMap(liveMap);
     finalizeGuardToDomainForAccess(instance, &*relation, true, "");
   }
 
@@ -262,7 +269,7 @@ struct BuilderContext {
         stmt.rootOp ? stmt.rootOp : stmt.anchor);
     if (domain) {
       auto islDomain =
-          convertConstraintsToIslSet(*domain, stmt.domainTupleName, islCtx);
+          convertConstraintsToIslSet(*domain, stmt.domainTupleName, scop.islCtxOwner);
       stmt.islDomainText = islDomain.text;
       for (const std::string &symbol : islDomain.symbolNames) {
         if (!llvm::is_contained(scop.scopSymbolNames, symbol))
@@ -276,7 +283,7 @@ struct BuilderContext {
 
     auto dimNames = buildScheduleDimNames(stmt.loopBand);
     auto islSchedule = buildScheduleIslMap(stmt.domainTupleName, dimNames,
-                                           stmt.lexicalOrder, islCtx);
+                                           stmt.lexicalOrder, scop.islCtxOwner);
     stmt.islScheduleText = islSchedule.text;
 #if STREAMHLS_ENABLE_POLYHEDRAL
     if (!islSchedule.parsed)
@@ -559,32 +566,32 @@ struct BuilderContext {
     if (scop.scheduleUnionMapText.empty())
       scop.scheduleUnionMapText = unavailableText();
 
-    auto islDomainUnion = unionIslSets(islDomains, islCtx);
+    auto islDomainUnion = unionIslSets(islDomains, scop.islCtxOwner);
     scop.islUnionDomainText = islDomainUnion.result.text;
     scop.islUnionDomainEntries = islDomainUnion.entries;
     mergeUnionStats(islDomainUnion);
 
-    auto islReadUnion = unionIslMaps(islReadMaps, islCtx);
+    auto islReadUnion = unionIslMaps(islReadMaps, scop.islCtxOwner);
     scop.islReadUnionMapText = islReadUnion.result.text;
     scop.islUnionReadEntries = islReadUnion.entries;
     mergeUnionStats(islReadUnion);
 
-    auto islWriteUnion = unionIslMaps(islWriteMaps, islCtx);
+    auto islWriteUnion = unionIslMaps(islWriteMaps, scop.islCtxOwner);
     scop.islWriteUnionMapText = islWriteUnion.result.text;
     scop.islUnionWriteEntries = islWriteUnion.entries;
     mergeUnionStats(islWriteUnion);
 
-    auto islScheduleUnion = unionIslMaps(islScheduleMaps, islCtx);
+    auto islScheduleUnion = unionIslMaps(islScheduleMaps, scop.islCtxOwner);
     scop.islScheduleUnionMapText = islScheduleUnion.result.text;
     scop.islUnionScheduleEntries = islScheduleUnion.entries;
     mergeUnionStats(islScheduleUnion);
 
-    buildOriginalIslSchedule(scop, islCtx);
+    buildOriginalIslSchedule(scop, scop.islCtxOwner);
 
     if (options.computeFlowSmoke) {
       scop.dependenceFacts.clear();
       scop.dependences =
-          computeDependenceDiagnostics(scop, islCtx, &scop.dependenceFacts);
+          computeDependenceDiagnostics(scop, scop.islCtxOwner, &scop.dependenceFacts);
       scop.flowSmokeStatus = scop.dependences.raw.status;
     }
   }
@@ -626,15 +633,15 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   ctx.buildUnionMaps();
   if (options.computeFlowSmoke || options.dumpDataflowGraph ||
       options.dumpPartitionOpportunities || options.dumpHlsPrepPlan) {
-    buildAccessFootprints(ctx.scop, ctx.islCtx);
+    buildAccessFootprints(ctx.scop, ctx.scop.islCtxOwner);
     buildFootprintOverlaps(ctx.scop);
     computeFootprintDiagnostics(ctx.scop);
   }
   if (options.computeFlowSmoke)
-    buildScheduleFilteredWawDiagnostics(ctx.scop, ctx.islCtx,
+    buildScheduleFilteredWawDiagnostics(ctx.scop, ctx.scop.islCtxOwner,
                                         &ctx.scop.dependenceFacts);
   if (options.computeFlowSmoke)
-    buildFlowWawDiagnostics(ctx.scop, options, ctx.scop, ctx.islCtx);
+    buildFlowWawDiagnostics(ctx.scop, options, ctx.scop, ctx.scop.islCtxOwner);
   if (options.dumpDataflowGraph || options.dumpPartitionOpportunities ||
       options.dumpHlsPrepPlan) {
     ctx.scop.dataflowGraph = buildPolyhedralDataflowGraph(ctx.scop);
@@ -658,6 +665,9 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   }
   if (options.dumpHlsPrepPlan)
     ctx.scop.hlsPrepPlan = buildPolyhedralHlsPrepPlan(ctx.scop);
+
+  if (options.computeFlowSmoke || options.dumpDataflowGraph)
+    finalizeIslEvidenceSummary(ctx.scop);
 
   return std::move(ctx.scop);
 }
