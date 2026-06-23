@@ -169,6 +169,13 @@ struct PolyhedralDataflowFeatures {
   unsigned disjointReadFootprintPartitionCandidateCount = 0;
   unsigned overlapReadFootprintFanoutCount = 0;
   unsigned unknownReadFootprintFanoutCount = 0;
+  unsigned wawRelationExistsCount = 0;
+  unsigned wawRelationEmptyCount = 0;
+  unsigned wawRelationUnknownCount = 0;
+  unsigned wawScheduleFilteredCount = 0;
+  unsigned symbolicDistanceEdgeCount = 0;
+  unsigned nestedGuardConvertedCount = 0;
+  unsigned symbolGuardConvertedCount = 0;
   llvm::StringMap<unsigned> unsupportedReasonHistogram;
 };
 

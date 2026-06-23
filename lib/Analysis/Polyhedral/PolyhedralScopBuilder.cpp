@@ -5,6 +5,7 @@
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
@@ -616,11 +617,17 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   ctx.computeCoverageReport();
   updateScopGuardToDomainSummary(ctx.scop);
   ctx.buildUnionMaps();
-  if (options.dumpDataflowGraph || options.dumpPartitionOpportunities ||
-      options.dumpHlsPrepPlan) {
+  if (options.computeFlowSmoke || options.dumpDataflowGraph ||
+      options.dumpPartitionOpportunities || options.dumpHlsPrepPlan) {
     buildAccessFootprints(ctx.scop, ctx.islCtx);
     buildFootprintOverlaps(ctx.scop);
     computeFootprintDiagnostics(ctx.scop);
+  }
+  if (options.computeFlowSmoke)
+    buildScheduleFilteredWawDiagnostics(ctx.scop, ctx.islCtx,
+                                        &ctx.scop.dependenceFacts);
+  if (options.dumpDataflowGraph || options.dumpPartitionOpportunities ||
+      options.dumpHlsPrepPlan) {
     ctx.scop.dataflowGraph = buildPolyhedralDataflowGraph(ctx.scop);
     ctx.scop.reductions =
         detectPolyhedralReductions(ctx.scop, ctx.scop.dataflowGraph);

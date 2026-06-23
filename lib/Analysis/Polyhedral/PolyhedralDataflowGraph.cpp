@@ -6,6 +6,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 
@@ -382,6 +383,10 @@ static PolyhedralDistanceKind distanceKindFromVector(
     const PolyhedralDistanceVector &distance) {
   if (distance.source == PolyhedralDistanceSource::Unavailable)
     return PolyhedralDistanceKind::Unavailable;
+  for (const PolyhedralDistanceComponent &comp : distance.components) {
+    if (comp.kind == PolyhedralDistanceComponentKind::Symbolic)
+      return PolyhedralDistanceKind::Symbolic;
+  }
   if (distance.hasUnknown)
     return PolyhedralDistanceKind::Unknown;
   if (!distance.isCompleteConstant)
@@ -390,8 +395,6 @@ static PolyhedralDistanceKind distanceKindFromVector(
   bool allZero = true;
   bool anyNonZero = false;
   for (const PolyhedralDistanceComponent &comp : distance.components) {
-    if (comp.kind == PolyhedralDistanceComponentKind::Symbolic)
-      return PolyhedralDistanceKind::Symbolic;
     if (comp.kind == PolyhedralDistanceComponentKind::Unknown)
       return PolyhedralDistanceKind::Unknown;
     if (comp.kind == PolyhedralDistanceComponentKind::Constant && comp.value != 0)
@@ -441,6 +444,19 @@ static WawHazardSummary buildWawHazardSummary(
     for (unsigned memrefId : node.writeMemrefIds)
       appendUnique(summary.writersByMemref[memrefId], node.nodeId);
   }
+
+  llvm::DenseMap<unsigned, bool> memrefHasExists;
+  llvm::DenseMap<unsigned, bool> memrefHasUnknown;
+  for (const PolyhedralWawDiagnostic &diag : scop.wawDiagnostics) {
+    if (diag.memrefId < 0)
+      continue;
+    unsigned mid = static_cast<unsigned>(diag.memrefId);
+    if (diag.status == PolyhedralWawStatus::Exists)
+      memrefHasExists[mid] = true;
+    else if (diag.status == PolyhedralWawStatus::Unknown)
+      memrefHasUnknown[mid] = true;
+  }
+
   for (const PolyhedralMemrefWawHazardRefinement &refinement :
        scop.footprintDiagnostics.wawRefinements) {
     if (refinement.status ==
@@ -453,20 +469,34 @@ static WawHazardSummary buildWawHazardSummary(
       scop.footprintDiagnostics.wawHazardKeptByOverlapFootprintCount;
 
   for (const auto &entry : summary.writersByMemref) {
-    if (entry.second.size() > 1) {
-      ++summary.multiWriterMemrefCount;
-      if (!summary.suppressedMemrefIds.contains(entry.first))
-        summary.hazardCandidateCount += entry.second.size();
+    if (entry.second.size() <= 1)
+      continue;
+    ++summary.multiWriterMemrefCount;
+    if (summary.suppressedMemrefIds.contains(entry.first))
+      continue;
+    if (memrefHasExists.lookup(entry.first)) {
+      summary.hazardCandidateCount += entry.second.size();
+      continue;
+    }
+    if (memrefHasUnknown.lookup(entry.first) ||
+        scop.wawDiagnostics.empty()) {
+      summary.hazardCandidateCount += entry.second.size();
+      continue;
     }
   }
   return summary;
 }
 
 static std::string computeWawDependenceAlternative(const PolyhedralScop &scop) {
-  (void)scop;
-  return "deferred; schedule-filtered write-write intersection not invoked "
-         "(ISL write-as-both-source hang avoided); using multi-writer hazard "
-         "candidates in PDFG";
+  if (!scop.wawDiagnostics.empty()) {
+    return "schedule-filtered same-element WAW diagnostics active "
+           "(exists=" +
+           std::to_string(scop.wawDiagnosticsSummary.wawRelationExistsCount) +
+           ", unknown=" +
+           std::to_string(scop.wawDiagnosticsSummary.wawRelationUnknownCount) +
+           ")";
+  }
+  return "schedule-filtered WAW not computed; footprint structural hazard only";
 }
 
 static bool edgeHasWawHazard(const PolyhedralDataflowEdge &edge,
@@ -642,7 +672,8 @@ static void classifyFifoOpportunity(PolyhedralDataflowEdge &edge,
 
   if (edgeHasSameIterationDistance(edge) &&
       edge.attributionStatus == PolyhedralEdgeAttributionStatus::Exact &&
-      edge.streamability == PolyhedralStreamability::Streamable) {
+      edge.streamability == PolyhedralStreamability::Streamable &&
+      edge.distanceKind != PolyhedralDistanceKind::Symbolic) {
     setFifo(PolyhedralFifoCandidate::Yes, "1",
             "complete RAW with ISL-backed same-iteration distance "
             "(depth=1 heuristic)");
@@ -655,6 +686,12 @@ static void classifyFifoOpportunity(PolyhedralDataflowEdge &edge,
       edge.streamability == PolyhedralStreamability::MaybeStreamable) {
     setFifo(PolyhedralFifoCandidate::Yes, edge.distanceSummary,
             "complete RAW with ISL-backed constant distance vector");
+    return;
+  }
+
+  if (edge.distanceKind == PolyhedralDistanceKind::Symbolic) {
+    setFifo(PolyhedralFifoCandidate::Maybe, "unknown",
+            "symbolic dependence distance; parametric FIFO depth unsupported");
     return;
   }
 
@@ -974,6 +1011,18 @@ static void computeFeatures(PolyhedralDataflowGraph &graph,
   features.wawHazardKeptByOverlapFootprintCount =
       hazards.keptByOverlapFootprintCount;
   applyFootprintFeatures(features, scop);
+  features.wawRelationExistsCount =
+      scop.wawDiagnosticsSummary.wawRelationExistsCount;
+  features.wawRelationEmptyCount =
+      scop.wawDiagnosticsSummary.wawRelationEmptyCount;
+  features.wawRelationUnknownCount =
+      scop.wawDiagnosticsSummary.wawRelationUnknownCount;
+  features.wawScheduleFilteredCount =
+      scop.wawDiagnosticsSummary.wawScheduleFilteredCount;
+  features.nestedGuardConvertedCount =
+      scop.wawDiagnosticsSummary.nestedGuardConvertedCount;
+  features.symbolGuardConvertedCount =
+      scop.wawDiagnosticsSummary.symbolGuardConvertedCount;
   features.coverageComplete = scop.coverage.skippedInstances == 0 &&
                               scop.islUnionSkipped == 0;
 
@@ -1078,6 +1127,8 @@ static void computeFeatures(PolyhedralDataflowGraph &graph,
       ++features.textFallbackDistanceEdgeCount;
     if (edge.distanceIsCompleteConstant)
       ++features.completeConstantDistanceEdgeCount;
+    if (edge.distanceKind == PolyhedralDistanceKind::Symbolic)
+      ++features.symbolicDistanceEdgeCount;
     if (edge.distanceHasUnknown || edge.distanceKind == PolyhedralDistanceKind::Unknown)
       ++features.unknownDistanceEdgeCount;
   }
@@ -1211,6 +1262,8 @@ mlir::streamhls::polyhedral::buildPolyhedralDataflowGraph(
                                 PolyhedralDataflowEdgeKind::RAW);
     addDependenceEdgesFromFacts(graph, scop, DependenceKind::WAR,
                                 PolyhedralDataflowEdgeKind::WAR);
+    addDependenceEdgesFromFacts(graph, scop, DependenceKind::WAW,
+                                PolyhedralDataflowEdgeKind::WAW);
     if (scop.dependences.raw.status != "complete" &&
         !scop.dependences.raw.status.empty())
       graph.warnings.push_back("RAW dependence diagnostics incomplete: " +
@@ -1237,9 +1290,13 @@ mlir::streamhls::polyhedral::buildPolyhedralDataflowGraph(
   for (PolyhedralDataflowEdge &edge : graph.edges)
     finalizeEdge(edge, scop, graph, hazards);
 
-  if (scop.dependences.waw.status == "experimental-unavailable")
-    graph.warnings.push_back("waw: status=experimental-unavailable reason=" +
-                             computeWawDependenceAlternative(scop));
+  if (scop.dependences.waw.status == "experimental-unavailable" ||
+      scop.dependences.waw.status == "unavailable")
+    graph.warnings.push_back("waw: status=" + scop.dependences.waw.status +
+                             " reason=" + computeWawDependenceAlternative(scop));
+  else if (scop.wawDiagnosticsSummary.wawRelationUnknownCount > 0)
+    graph.warnings.push_back(
+        "waw: some write-write pairs remain unknown conservative");
 
   computeFeatures(graph, scop, hazards);
   return graph;

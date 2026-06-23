@@ -248,3 +248,21 @@ analysis_docs/44_guard_to_domain_conversion.md
 ```
 
 Affine guard-to-domain conversion status and footprint enablement. Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 19
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h
+lib/Analysis/Polyhedral/PolyhedralWawDiagnostics.cpp
+PolyhedralDependenceDistance.cpp: symbolic ISL param distance extraction
+PolyhedralDataflowGraph.cpp: WAW facts/edges, hazard refinement, symbolic FIFO gate
+PolyhedralScopBuilder.cpp: footprints+WAW after compute-deps; WAW after footprints
+PolyhedralDump.cpp: waw_diagnostics JSON section
+test/polyhedral_synthetic: nested_affine_guards, symbol_guard,
+  guarded_2d_disjoint_writes_symbol, waw_overlapping_writes_ordered,
+  waw_disjoint_writes_no_relation, symbolic_distance_offset
+docs/polyhedral_sidepath/schedule_filtered_waw_and_symbolic_distance.md
+analysis_docs/45_schedule_filtered_waw_and_symbolic_distance.md
+```
+
+Schedule-filtered WAW diagnostics and symbolic distance classification. Default pipeline and HLS C unchanged.

@@ -381,10 +381,6 @@ mlir::streamhls::polyhedral::computeDependenceDiagnostics(
                                           DependenceKind::WAR,
                                           /*experimental=*/true, outFacts,
                                           nextFactId);
-  diagnostics.waw = computeKindDependence(scop, diagnostics.coverage, ctxOwner,
-                                          DependenceKind::WAW,
-                                          /*experimental=*/true, outFacts,
-                                          nextFactId);
 
   return diagnostics;
 }

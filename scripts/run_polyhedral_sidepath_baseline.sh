@@ -41,6 +41,12 @@ SYNTHETIC_KERNELS=(
   guarded_2d_slice
   guarded_disjoint_writes
   guarded_unsupported
+  nested_affine_guards
+  symbol_guard
+  guarded_2d_disjoint_writes_symbol
+  waw_overlapping_writes_ordered
+  waw_disjoint_writes_no_relation
+  symbolic_distance_offset
 )
 
 SELECTED_POLYBENCH=(

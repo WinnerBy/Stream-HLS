@@ -2,6 +2,7 @@
 
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 
@@ -473,8 +474,8 @@ void mlir::streamhls::polyhedral::computeFootprintDiagnostics(
       refinement.status =
           PolyhedralMemrefWawHazardStatus::SuppressedByDisjointFootprints;
       refinement.reason =
-          "footprint-disjoint structural hazard suppression; schedule-aware "
-          "WAW not implemented";
+          "footprint-disjoint structural hazard suppression; "
+          "schedule-filtered WAW empty/suppressed";
       ++diag.wawHazardSuppressedByDisjointFootprintCount;
     } else {
       refinement.status =
@@ -552,6 +553,9 @@ void mlir::streamhls::polyhedral::computeFootprintDiagnostics(
 bool mlir::streamhls::polyhedral::memrefHasFootprintRefinedWawHazard(
     const PolyhedralScop &scop, const PolyhedralDataflowGraph &pdfg,
     unsigned memrefId) {
+  if (!scop.wawDiagnostics.empty())
+    return memrefHasScheduleFilteredWawHazard(scop, memrefId);
+
   if (countWritersForMemref(pdfg, memrefId) <= 1)
     return false;
 

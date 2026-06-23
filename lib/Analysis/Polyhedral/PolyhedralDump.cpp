@@ -9,6 +9,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 
 using namespace mlir;
 using namespace streamhls;
@@ -314,6 +315,50 @@ static void printAccessFootprintsJson(const PolyhedralScop &scop,
     os << "\n";
   }
   os << "  ],\n";
+}
+
+static void printWawDiagnosticsJson(const PolyhedralScop &scop,
+                                    bool computeDeps, llvm::raw_ostream &os) {
+  os << "  \"waw_diagnostics\": [\n";
+  if (computeDeps) {
+    for (auto pair : llvm::enumerate(scop.wawDiagnostics)) {
+      const PolyhedralWawDiagnostic &diag = pair.value();
+      os << "    {\"waw_id\": " << diag.wawId << ", \"src_access\": "
+         << diag.srcAccessInstanceId << ", \"dst_access\": "
+         << diag.dstAccessInstanceId << ", \"src_stmt\": " << diag.srcStmtId
+         << ", \"dst_stmt\": " << diag.dstStmtId << ", \"memref_id\": "
+         << diag.memrefId << ", \"status\": ";
+      printJsonString(stringifyWawStatus(diag.status), os);
+      os << ", \"schedule_filter\": ";
+      printJsonString(stringifyWawScheduleFilter(diag.scheduleFilter), os);
+      os << ", \"relation\": ";
+      printJsonString(diag.relationText, os);
+      os << ", \"reason\": ";
+      printJsonString(diag.reason, os);
+      os << "}";
+      if (pair.index() + 1 != scop.wawDiagnostics.size())
+        os << ",";
+      os << "\n";
+    }
+  }
+  os << "  ],\n";
+  os << "  \"waw_diagnostics_summary\": {\n";
+  os << "    \"waw_relation_exists_count\": "
+     << (computeDeps ? scop.wawDiagnosticsSummary.wawRelationExistsCount : 0)
+     << ",\n    \"waw_relation_empty_count\": "
+     << (computeDeps ? scop.wawDiagnosticsSummary.wawRelationEmptyCount : 0)
+     << ",\n    \"waw_relation_unknown_count\": "
+     << (computeDeps ? scop.wawDiagnosticsSummary.wawRelationUnknownCount : 0)
+     << ",\n    \"waw_schedule_filtered_count\": "
+     << (computeDeps ? scop.wawDiagnosticsSummary.wawScheduleFilteredCount : 0)
+     << ",\n    \"waw_suppressed_by_disjoint_footprint_count\": "
+     << (computeDeps
+             ? scop.wawDiagnosticsSummary.wawSuppressedByDisjointFootprintCount
+             : 0)
+     << ",\n    \"nested_guard_converted_count\": "
+     << scop.wawDiagnosticsSummary.nestedGuardConvertedCount
+     << ",\n    \"symbol_guard_converted_count\": "
+     << scop.wawDiagnosticsSummary.symbolGuardConvertedCount << "\n  },\n";
 }
 
 static void printDependencesHuman(const PolyhedralDependenceDiagnostics &deps,
@@ -1685,6 +1730,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   if (computeDeps)
     printDependenceFactsJson(scop.dependenceFacts, os);
   printAccessFootprintsJson(scop, os);
+  printWawDiagnosticsJson(scop, computeDeps, os);
   printDataflowGraphJson(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsJson(scop.reductions, dumpDataflowGraph, os);
   printPartitionOpportunitiesJson(scop.partitionOpportunities,

@@ -36,6 +36,7 @@ Files:
 | `access_footprint_and_overlap_diagnostics.md` | ISL footprint/overlap + WAW/fanout refinement (Round 16) |
 | `multidimensional_access_relation_correction.md` | 2D access relation ISL column-order fix (Round 17) |
 | `guard_to_domain_conversion.md` | affine.if guard-to-domain status + footprint enablement (Round 18) |
+| `schedule_filtered_waw_and_symbolic_distance.md` | schedule-filtered WAW + symbolic distance (Round 19) |
 | `regression_baseline.md` | sidepath regression summary expectations |
 | `validation_pipeline.md` | input-linalg → affine prep + dump commands |
 | `sidepath_manifest.md` | `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md` |
