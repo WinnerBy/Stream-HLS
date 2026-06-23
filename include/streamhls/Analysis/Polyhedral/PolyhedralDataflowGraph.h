@@ -176,6 +176,13 @@ struct PolyhedralDataflowFeatures {
   unsigned symbolicDistanceEdgeCount = 0;
   unsigned nestedGuardConvertedCount = 0;
   unsigned symbolGuardConvertedCount = 0;
+  unsigned reductionIsolatableCount = 0;
+  unsigned reductionMaybeIsolatableCount = 0;
+  unsigned reductionBlockedCount = 0;
+  unsigned reductionUnknownLegalityCount = 0;
+  unsigned reductionWawBlockerCount = 0;
+  unsigned reductionSymbolicDistanceCount = 0;
+  unsigned reductionGuardedUpdateCount = 0;
   llvm::StringMap<unsigned> unsupportedReasonHistogram;
 };
 

@@ -289,21 +289,34 @@ mlir::streamhls::polyhedral::detectPolyhedralPartitionOpportunities(
       continue;
 
     PolyhedralPartitionConfidence conf = PolyhedralPartitionConfidence::Low;
-    if (reduction.kind == PolyhedralReductionKind::ReadModifyWrite &&
-        reduction.opKind != PolyhedralAccumulatorOpKind::Unknown &&
-        !reduction.hasUnsupported)
+    switch (reduction.legalityStatus) {
+    case PolyhedralReductionLegalityStatus::Isolatable:
       conf = PolyhedralPartitionConfidence::High;
-    else if (reduction.kind == PolyhedralReductionKind::PartialSumStreamCandidate ||
-             reduction.kind == PolyhedralReductionKind::InitUpdateFinalCandidate)
+      break;
+    case PolyhedralReductionLegalityStatus::MaybeIsolatable:
       conf = PolyhedralPartitionConfidence::Medium;
+      break;
+    case PolyhedralReductionLegalityStatus::Blocked:
+      conf = PolyhedralPartitionConfidence::Low;
+      break;
+    case PolyhedralReductionLegalityStatus::Unknown:
+      conf = PolyhedralPartitionConfidence::Low;
+      break;
+    }
 
     std::string evidence = "reduction=" + std::to_string(reduction.reductionId) +
                            " kind=" + stringifyReductionKind(reduction.kind) +
-                           " op=" + stringifyAccumulatorOpKind(reduction.opKind);
+                           " op=" + stringifyAccumulatorOpKind(reduction.opKind) +
+                           " legality=" +
+                           stringifyReductionLegalityStatus(reduction.legalityStatus);
+    if (!reduction.blockerClass.empty())
+      evidence += " blocker=" + reduction.blockerClass;
 
     PolyhedralPartitionOpportunity opp = makeOpportunity(
         nextId++, PolyhedralPartitionRecommendation::IsolateReduction, conf,
-        "accumulator/reduction node may benefit from isolation",
+        reduction.legalityReason.empty()
+            ? "accumulator/reduction node may benefit from isolation"
+            : reduction.legalityReason,
         evidence, coverageComplete, reduction.hasWawHazard,
         reduction.hasUnsupported, reduction.hasWarHazard);
     appendUnique(opp.nodeIds, reduction.nodeId);

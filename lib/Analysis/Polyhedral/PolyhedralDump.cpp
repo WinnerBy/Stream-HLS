@@ -579,6 +579,20 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
      << features.privateScalarCandidateCount << "\n";
   os << "      unknown_reduction_count: "
      << features.unknownReductionCount << "\n";
+  os << "      reduction_isolatable_count: "
+     << features.reductionIsolatableCount << "\n";
+  os << "      reduction_maybe_isolatable_count: "
+     << features.reductionMaybeIsolatableCount << "\n";
+  os << "      reduction_blocked_count: " << features.reductionBlockedCount
+     << "\n";
+  os << "      reduction_unknown_legality_count: "
+     << features.reductionUnknownLegalityCount << "\n";
+  os << "      reduction_waw_blocker_count: "
+     << features.reductionWawBlockerCount << "\n";
+  os << "      reduction_symbolic_distance_count: "
+     << features.reductionSymbolicDistanceCount << "\n";
+  os << "      reduction_guarded_update_count: "
+     << features.reductionGuardedUpdateCount << "\n";
   os << "      guarded_node_count: " << features.guardedNodeCount << "\n";
   os << "      symbolic_node_count: " << features.symbolicNodeCount << "\n";
   os << "      max_loop_depth: " << features.maxLoopDepth << "\n";
@@ -748,6 +762,20 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
      << features.privateScalarCandidateCount
      << ",\n      \"unknown_reduction_count\": "
      << features.unknownReductionCount
+     << ",\n      \"reduction_isolatable_count\": "
+     << features.reductionIsolatableCount
+     << ",\n      \"reduction_maybe_isolatable_count\": "
+     << features.reductionMaybeIsolatableCount
+     << ",\n      \"reduction_blocked_count\": "
+     << features.reductionBlockedCount
+     << ",\n      \"reduction_unknown_legality_count\": "
+     << features.reductionUnknownLegalityCount
+     << ",\n      \"reduction_waw_blocker_count\": "
+     << features.reductionWawBlockerCount
+     << ",\n      \"reduction_symbolic_distance_count\": "
+     << features.reductionSymbolicDistanceCount
+     << ",\n      \"reduction_guarded_update_count\": "
+     << features.reductionGuardedUpdateCount
      << ",\n      \"guarded_node_count\": " << features.guardedNodeCount
      << ",\n      \"symbolic_node_count\": " << features.symbolicNodeCount
      << ",\n      \"max_loop_depth\": " << features.maxLoopDepth
@@ -839,6 +867,30 @@ static void printReductionsHuman(llvm::ArrayRef<PolyhedralReductionCandidate> re
     os << "      unsupported: "
        << (reduction.hasUnsupported ? "true" : "false") << "\n";
     os << "      reason: " << reduction.reason << "\n";
+    os << "      legality_status: "
+       << stringifyReductionLegalityStatus(reduction.legalityStatus) << "\n";
+    if (!reduction.blockerClass.empty())
+      os << "      blocker_class: " << reduction.blockerClass << "\n";
+    if (!reduction.accumulatorFootprintClass.empty())
+      os << "      accumulator_footprint_class: "
+         << reduction.accumulatorFootprintClass << "\n";
+    if (!reduction.loopCarriedDistanceClass.empty())
+      os << "      loop_carried_distance_class: "
+         << reduction.loopCarriedDistanceClass << "\n";
+    if (!reduction.guardClass.empty())
+      os << "      guard_class: " << reduction.guardClass << "\n";
+    os << "      waw_blocker_count: " << reduction.wawBlockerCount << "\n";
+    os << "      related_waw_diagnostic_ids:";
+    printUnsignedList(reduction.relatedWawDiagnosticIds, os);
+    os << "\n      related_dependence_fact_ids:";
+    printUnsignedList(reduction.relatedDependenceFactIds, os);
+    os << "\n      init_access_instances:";
+    printUnsignedList(reduction.initAccessInstanceIds, os);
+    os << "\n      update_access_instances:";
+    printUnsignedList(reduction.updateAccessInstanceIds, os);
+    os << "\n      final_write_access_instances:";
+    printUnsignedList(reduction.finalWriteAccessInstanceIds, os);
+    os << "\n      legality_reason: " << reduction.legalityReason << "\n";
   }
 }
 
@@ -885,6 +937,30 @@ static void printReductionsJson(llvm::ArrayRef<PolyhedralReductionCandidate> red
        << ", \"unsupported\": " << (reduction.hasUnsupported ? "true" : "false")
        << ", \"reason\": ";
     printJsonString(reduction.reason, os);
+    os << ", \"legality_status\": ";
+    printJsonString(stringifyReductionLegalityStatus(reduction.legalityStatus),
+                    os);
+    os << ", \"blocker_class\": ";
+    printJsonString(reduction.blockerClass, os);
+    os << ", \"accumulator_footprint_class\": ";
+    printJsonString(reduction.accumulatorFootprintClass, os);
+    os << ", \"loop_carried_distance_class\": ";
+    printJsonString(reduction.loopCarriedDistanceClass, os);
+    os << ", \"guard_class\": ";
+    printJsonString(reduction.guardClass, os);
+    os << ", \"waw_blocker_count\": " << reduction.wawBlockerCount
+       << ", \"related_waw_diagnostic_ids\": [";
+    printUnsignedListJson(reduction.relatedWawDiagnosticIds, os);
+    os << "], \"related_dependence_fact_ids\": [";
+    printUnsignedListJson(reduction.relatedDependenceFactIds, os);
+    os << "], \"init_access_instances\": [";
+    printUnsignedListJson(reduction.initAccessInstanceIds, os);
+    os << "], \"update_access_instances\": [";
+    printUnsignedListJson(reduction.updateAccessInstanceIds, os);
+    os << "], \"final_write_access_instances\": [";
+    printUnsignedListJson(reduction.finalWriteAccessInstanceIds, os);
+    os << "], \"legality_reason\": ";
+    printJsonString(reduction.legalityReason, os);
     os << "}";
     if (pair.index() + 1 != reductions.size())
       os << ",";
@@ -1375,6 +1451,19 @@ static void printSidepathSummaryBlocks(const PolyhedralScop &scop,
      << ",\n    \"private_scalar_candidate_count\": "
      << pdfg.privateScalarCandidateCount
      << ",\n    \"unknown_reduction_count\": " << pdfg.unknownReductionCount
+     << ",\n    \"reduction_isolatable_count\": "
+     << pdfg.reductionIsolatableCount
+     << ",\n    \"reduction_maybe_isolatable_count\": "
+     << pdfg.reductionMaybeIsolatableCount
+     << ",\n    \"reduction_blocked_count\": " << pdfg.reductionBlockedCount
+     << ",\n    \"reduction_unknown_legality_count\": "
+     << pdfg.reductionUnknownLegalityCount
+     << ",\n    \"reduction_waw_blocker_count\": "
+     << pdfg.reductionWawBlockerCount
+     << ",\n    \"reduction_symbolic_distance_count\": "
+     << pdfg.reductionSymbolicDistanceCount
+     << ",\n    \"reduction_guarded_update_count\": "
+     << pdfg.reductionGuardedUpdateCount
      << ",\n    \"reduction_record_count\": " << scop.reductions.size()
      << "\n  },\n";
 

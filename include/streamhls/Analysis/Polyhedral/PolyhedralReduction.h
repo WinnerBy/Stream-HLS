@@ -40,9 +40,17 @@ enum class PolyhedralAccumulatorOpKind {
   Unknown,
 };
 
+enum class PolyhedralReductionLegalityStatus {
+  Isolatable,
+  MaybeIsolatable,
+  Blocked,
+  Unknown,
+};
+
 const char *stringifyReductionKind(PolyhedralReductionKind kind);
 const char *stringifyReductionCompleteness(PolyhedralReductionCompleteness completeness);
 const char *stringifyAccumulatorOpKind(PolyhedralAccumulatorOpKind opKind);
+const char *stringifyReductionLegalityStatus(PolyhedralReductionLegalityStatus status);
 
 struct PolyhedralReductionCandidate {
   unsigned reductionId = 0;
@@ -69,6 +77,30 @@ struct PolyhedralReductionCandidate {
   bool hasWawHazard = false;
   bool hasWarHazard = false;
   bool hasUnsupported = false;
+
+  PolyhedralReductionLegalityStatus legalityStatus =
+      PolyhedralReductionLegalityStatus::Unknown;
+  std::string blockerClass;
+  std::string accumulatorFootprintClass;
+  std::string loopCarriedDistanceClass;
+  std::string guardClass;
+  unsigned wawBlockerCount = 0;
+  llvm::SmallVector<unsigned, 8> relatedWawDiagnosticIds;
+  llvm::SmallVector<unsigned, 8> relatedDependenceFactIds;
+  llvm::SmallVector<unsigned, 8> initAccessInstanceIds;
+  llvm::SmallVector<unsigned, 8> updateAccessInstanceIds;
+  llvm::SmallVector<unsigned, 8> finalWriteAccessInstanceIds;
+  std::string legalityReason;
+};
+
+struct PolyhedralReductionLegalitySummary {
+  unsigned reductionIsolatableCount = 0;
+  unsigned reductionMaybeIsolatableCount = 0;
+  unsigned reductionBlockedCount = 0;
+  unsigned reductionUnknownCount = 0;
+  unsigned reductionWawBlockerCount = 0;
+  unsigned reductionSymbolicDistanceCount = 0;
+  unsigned reductionGuardedUpdateCount = 0;
 };
 
 llvm::SmallVector<PolyhedralReductionCandidate, 8>
@@ -77,6 +109,13 @@ detectPolyhedralReductions(const PolyhedralScop &scop,
 
 void applyReductionDiagnostics(PolyhedralScop &scop,
                                PolyhedralDataflowGraph &pdfg);
+
+void classifyReductionLegality(PolyhedralReductionCandidate &candidate,
+                               const PolyhedralScop &scop,
+                               const PolyhedralDataflowGraph &pdfg);
+
+PolyhedralReductionLegalitySummary
+summarizeReductionLegality(llvm::ArrayRef<PolyhedralReductionCandidate> reductions);
 
 } // namespace polyhedral
 } // namespace streamhls

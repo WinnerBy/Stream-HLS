@@ -50,6 +50,7 @@ struct PolyhedralScop {
   PolyhedralFootprintDiagnostics footprintDiagnostics;
   PolyhedralDataflowGraph dataflowGraph;
   llvm::SmallVector<PolyhedralReductionCandidate, 8> reductions;
+  PolyhedralReductionLegalitySummary reductionLegalitySummary;
   llvm::SmallVector<PolyhedralPartitionOpportunity, 16> partitionOpportunities;
   PolyhedralDseFeatures dseFeatures;
   PolyhedralHlsPrepPlan hlsPrepPlan;

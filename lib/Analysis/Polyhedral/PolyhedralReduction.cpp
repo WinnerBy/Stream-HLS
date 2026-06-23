@@ -6,8 +6,10 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralSliceUtils.h"
-#include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
@@ -72,6 +74,21 @@ const char *mlir::streamhls::polyhedral::stringifyAccumulatorOpKind(
   case PolyhedralAccumulatorOpKind::Max:
     return "max";
   case PolyhedralAccumulatorOpKind::Unknown:
+    return "unknown";
+  }
+  return "unknown";
+}
+
+const char *mlir::streamhls::polyhedral::stringifyReductionLegalityStatus(
+    PolyhedralReductionLegalityStatus status) {
+  switch (status) {
+  case PolyhedralReductionLegalityStatus::Isolatable:
+    return "isolatable";
+  case PolyhedralReductionLegalityStatus::MaybeIsolatable:
+    return "maybe_isolatable";
+  case PolyhedralReductionLegalityStatus::Blocked:
+    return "blocked";
+  case PolyhedralReductionLegalityStatus::Unknown:
     return "unknown";
   }
   return "unknown";
@@ -454,6 +471,201 @@ buildCandidate(unsigned reductionId, const PolyhedralScop &scop,
   return candidate;
 }
 
+static bool accessInList(unsigned accessId,
+                         llvm::ArrayRef<unsigned> ids) {
+  return llvm::is_contained(ids, accessId);
+}
+
+static bool isExternalWawDiagnostic(const PolyhedralWawDiagnostic &diag,
+                                    const PolyhedralReductionCandidate &candidate) {
+  if (diag.status != PolyhedralWawStatus::Exists)
+    return false;
+  if (diag.memrefId != candidate.memrefId)
+    return false;
+  if (diag.srcStmtId != candidate.nodeId &&
+      diag.dstStmtId != candidate.nodeId)
+    return true;
+  if (!accessInList(diag.srcAccessInstanceId,
+                    candidate.writeAccessInstanceIds) &&
+      !accessInList(diag.dstAccessInstanceId,
+                    candidate.writeAccessInstanceIds))
+    return true;
+  if (diag.srcStmtId == candidate.nodeId &&
+      diag.dstStmtId == candidate.nodeId &&
+      diag.scheduleFilter == PolyhedralWawScheduleFilter::SameStmtUnknown)
+    return false;
+  if (diag.srcStmtId != diag.dstStmtId)
+    return true;
+  return false;
+}
+
+static void collectInitFinalAccessIds(PolyhedralReductionCandidate &candidate,
+                                      const PolyhedralScop &scop) {
+  if (candidate.memrefId < 0)
+    return;
+  unsigned memrefId = static_cast<unsigned>(candidate.memrefId);
+  unsigned updateOrder = scop.statements[candidate.nodeId].lexicalOrder;
+
+  candidate.updateAccessInstanceIds = candidate.writeAccessInstanceIds;
+
+  for (const PolyhedralStmt &stmt : scop.statements) {
+    if (stmt.stmtId == candidate.nodeId)
+      continue;
+    if (stmt.lexicalOrder < updateOrder && isInitLikeStmt(scop, stmt.stmtId, memrefId)) {
+      llvm::SmallVector<unsigned, 4> writes;
+      collectAccessInstances(scop, stmt.stmtId, memrefId, AccessKind::MustWrite,
+                             writes);
+      for (unsigned aid : writes)
+        appendUnique(candidate.initAccessInstanceIds, aid);
+    }
+    if (stmt.lexicalOrder > updateOrder) {
+      llvm::SmallVector<unsigned, 4> accReads;
+      collectAccessInstances(scop, stmt.stmtId, memrefId, AccessKind::Read,
+                             accReads);
+      if (accReads.empty())
+        continue;
+      for (AccessId aid : stmt.accessInstanceIds) {
+        if (aid >= scop.accessInstances.size())
+          continue;
+        const PolyhedralAccess &access = scop.accessInstances[aid];
+        if (access.kind == AccessKind::MustWrite &&
+            access.memrefId != memrefId)
+          appendUnique(candidate.finalWriteAccessInstanceIds, aid);
+      }
+    }
+  }
+}
+
+static std::string classifyGuardEvidence(const PolyhedralScop &scop,
+                                         llvm::ArrayRef<unsigned> writeIds) {
+  bool anyGuard = false;
+  bool anyUnconverted = false;
+  bool allConverted = true;
+  for (unsigned aid : writeIds) {
+    if (aid >= scop.accessInstances.size())
+      continue;
+    const PolyhedralAccess &access = scop.accessInstances[aid];
+    if (access.guardKind == GuardKind::None)
+      continue;
+    anyGuard = true;
+    if (!accessGuardConverted(access)) {
+      anyUnconverted = true;
+      allConverted = false;
+    }
+  }
+  if (!anyGuard)
+    return "unguarded";
+  if (anyUnconverted)
+    return "unconverted_guard";
+  if (allConverted)
+    return "converted_guarded_update";
+  return "unknown_guard";
+}
+
+static std::string classifyFootprintEvidence(const PolyhedralScop &scop,
+                                             unsigned memrefId) {
+  if (isMemrefScalarLike(scop, memrefId))
+    return "scalar_like";
+  unsigned available = 0;
+  unsigned unavailable = 0;
+  for (const PolyhedralAccessFootprint &fp : scop.accessFootprints) {
+    if (static_cast<unsigned>(fp.memrefId) != memrefId)
+      continue;
+    if (fp.status == PolyhedralFootprintStatus::Available)
+      ++available;
+    else
+      ++unavailable;
+  }
+  if (available > 0 && unavailable == 0)
+    return "available";
+  if (available > 0)
+    return "partial_available";
+  if (unavailable > 0)
+    return "unavailable";
+  return "unknown";
+}
+
+static std::string classifyDistanceEvidence(const PolyhedralDataflowEdge *edge) {
+  if (!edge)
+    return "unknown";
+  switch (edge->distanceKind) {
+  case PolyhedralDistanceKind::SameIteration:
+    return "same_iteration";
+  case PolyhedralDistanceKind::Constant:
+    return "constant";
+  case PolyhedralDistanceKind::Symbolic:
+    return "symbolic";
+  case PolyhedralDistanceKind::Unknown:
+  case PolyhedralDistanceKind::Unavailable:
+    return "unknown";
+  }
+  return "unknown";
+}
+
+static bool dependenceRelationIsParametric(llvm::StringRef relationText) {
+  return relationText.starts_with("[") && relationText.contains("] ->");
+}
+
+static std::string classifyReductionDistanceEvidence(
+    const PolyhedralDataflowEdge *edge, const PolyhedralScop &scop,
+    unsigned nodeId, llvm::ArrayRef<unsigned> factIds) {
+  std::string distanceClass = classifyDistanceEvidence(edge);
+  if (distanceClass == "symbolic")
+    return distanceClass;
+  if (edge && dependenceRelationIsParametric(edge->relationText))
+    return "symbolic";
+  for (unsigned factId : factIds) {
+    if (factId >= scop.dependenceFacts.size())
+      continue;
+    if (dependenceRelationIsParametric(
+            scop.dependenceFacts[factId].relationText))
+      return "symbolic";
+  }
+  for (const PolyhedralDataflowNode &node : scop.dataflowGraph.nodes) {
+    if (node.nodeId == nodeId && node.hasSymbolicBounds)
+      return "symbolic";
+  }
+  return distanceClass;
+}
+
+static bool hasExternalWarHazard(const PolyhedralDataflowGraph &pdfg,
+                               const PolyhedralReductionCandidate &candidate) {
+  for (const PolyhedralDataflowEdge &edge : pdfg.edges) {
+    if (edge.kind != PolyhedralDataflowEdgeKind::WAR)
+      continue;
+    if (edge.memrefId != candidate.memrefId)
+      continue;
+    if (edge.srcNodeId == candidate.nodeId &&
+        edge.dstNodeId == candidate.nodeId)
+      continue;
+    if (edge.srcNodeId == candidate.nodeId ||
+        edge.dstNodeId == candidate.nodeId)
+      return true;
+  }
+  return false;
+}
+
+static bool hasHardUnsupportedCoverage(const PolyhedralReductionCandidate &candidate,
+                                       const PolyhedralScop &scop,
+                                       unsigned nodeId) {
+  if (nodeId >= scop.statements.size())
+    return candidate.hasUnsupported;
+  const PolyhedralStmt &stmt = scop.statements[nodeId];
+  const PolyhedralDataflowNode *node = nullptr;
+  for (const PolyhedralDataflowNode &n : scop.dataflowGraph.nodes) {
+    if (n.nodeId == nodeId) {
+      node = &n;
+      break;
+    }
+  }
+  if (node && node->hasIncompleteCoverage)
+    return true;
+  if (!isAvailableText(stmt.islDomainText) ||
+      !isAvailableText(stmt.islScheduleText))
+    return true;
+  return false;
+}
+
 static const PolyhedralReductionCandidate *
 findReductionForEdge(llvm::ArrayRef<PolyhedralReductionCandidate> reductions,
                      unsigned nodeId, int memrefId) {
@@ -465,6 +677,193 @@ findReductionForEdge(llvm::ArrayRef<PolyhedralReductionCandidate> reductions,
 }
 
 } // namespace
+
+void mlir::streamhls::polyhedral::classifyReductionLegality(
+    PolyhedralReductionCandidate &candidate, const PolyhedralScop &scop,
+    const PolyhedralDataflowGraph &pdfg) {
+  collectInitFinalAccessIds(candidate, scop);
+
+  candidate.guardClass =
+      classifyGuardEvidence(scop, candidate.writeAccessInstanceIds);
+  if (candidate.memrefId >= 0)
+    candidate.accumulatorFootprintClass = classifyFootprintEvidence(
+        scop, static_cast<unsigned>(candidate.memrefId));
+  else
+    candidate.accumulatorFootprintClass = "unknown";
+
+  const PolyhedralDataflowEdge *selfEdge =
+      findSelfRawEdge(pdfg, candidate.nodeId, candidate.memrefId);
+
+  for (const PolyhedralDependenceFact &fact : scop.dependenceFacts) {
+    if (fact.kind != DependenceKind::RAW)
+      continue;
+    if (fact.srcStmtId == candidate.nodeId &&
+        fact.dstStmtId == candidate.nodeId)
+      appendUnique(candidate.relatedDependenceFactIds, fact.factId);
+  }
+
+  candidate.loopCarriedDistanceClass = classifyReductionDistanceEvidence(
+      selfEdge, scop, candidate.nodeId, candidate.relatedDependenceFactIds);
+
+  bool externalWawExists = false;
+  bool sameStmtWawUnknown = false;
+  unsigned externalWawCount = 0;
+  for (const PolyhedralWawDiagnostic &diag : scop.wawDiagnostics) {
+    if (static_cast<int>(diag.memrefId) != candidate.memrefId)
+      continue;
+    appendUnique(candidate.relatedWawDiagnosticIds, diag.wawId);
+    if (diag.status == PolyhedralWawStatus::Exists &&
+        isExternalWawDiagnostic(diag, candidate)) {
+      externalWawExists = true;
+      ++externalWawCount;
+    }
+    if (diag.status == PolyhedralWawStatus::Unknown &&
+        diag.srcStmtId == candidate.nodeId &&
+        diag.dstStmtId == candidate.nodeId)
+      sameStmtWawUnknown = true;
+  }
+  candidate.wawBlockerCount = externalWawCount;
+
+  if (candidate.kind == PolyhedralReductionKind::NotReduction ||
+      candidate.kind == PolyhedralReductionKind::SameMemrefReadWrite) {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::Unknown;
+    candidate.blockerClass = "not_reduction_candidate";
+    candidate.legalityReason = "node is not a proven read-modify-write accumulator";
+    return;
+  }
+
+  if (hasHardUnsupportedCoverage(candidate, scop, candidate.nodeId)) {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::Blocked;
+    candidate.blockerClass = "unsupported_coverage";
+    candidate.legalityReason =
+        "reduction blocked: incomplete or unsupported polyhedral coverage";
+    return;
+  }
+
+  if (candidate.loopCarriedDistanceClass == "symbolic") {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::MaybeIsolatable;
+    candidate.blockerClass = "symbolic_distance_requires_param_bound";
+    candidate.legalityReason =
+        "reduction maybe_isolatable: symbolic loop-carried distance requires "
+        "param bound";
+    return;
+  }
+
+  if (candidate.guardClass == "unconverted_guard") {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::Blocked;
+    candidate.blockerClass = "unconverted_guard";
+    candidate.legalityReason =
+        "reduction blocked: unconverted guard on accumulator update";
+    return;
+  }
+
+  if (externalWawExists || (candidate.hasWawHazard && externalWawCount > 0)) {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::Blocked;
+    candidate.blockerClass = "external_waw_exists";
+    candidate.legalityReason =
+        "reduction blocked: external WAW exists on accumulator memref";
+    return;
+  }
+
+  if (candidate.guardClass == "converted_guarded_update") {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::MaybeIsolatable;
+    candidate.blockerClass = "predicate_aware_finalization";
+    candidate.legalityReason =
+        "reduction maybe_isolatable: guard converted; predicate-aware "
+        "finalization needed";
+    return;
+  }
+
+  if (candidate.accumulatorFootprintClass == "unavailable") {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::Blocked;
+    candidate.blockerClass = "unsupported_coverage";
+    candidate.legalityReason =
+        "reduction blocked: accumulator footprint unavailable";
+    return;
+  }
+
+  if (sameStmtWawUnknown) {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::MaybeIsolatable;
+    candidate.blockerClass = "same_statement_waw_unknown";
+    candidate.legalityReason =
+        "reduction maybe_isolatable: same-statement WAW order unknown; "
+        "accumulator footprint available";
+    return;
+  }
+
+  if (candidate.kind == PolyhedralReductionKind::ReadModifyWrite &&
+      candidate.opKind == PolyhedralAccumulatorOpKind::Unknown) {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::MaybeIsolatable;
+    candidate.blockerClass = "unrecognized_update_op";
+    candidate.legalityReason =
+        "reduction maybe_isolatable: update op not recognized";
+    return;
+  }
+
+  bool strongDistance =
+      candidate.loopCarriedDistanceClass == "constant" ||
+      candidate.loopCarriedDistanceClass == "same_iteration";
+  bool scalarLike = candidate.accumulatorFootprintClass == "scalar_like";
+  bool cleanGuard = candidate.guardClass == "unguarded";
+  bool rmw = candidate.kind == PolyhedralReductionKind::ReadModifyWrite ||
+             candidate.kind == PolyhedralReductionKind::LoopCarriedAccumulator ||
+             candidate.kind == PolyhedralReductionKind::PrivateScalarCandidate;
+  bool externalWar = hasExternalWarHazard(pdfg, candidate);
+
+  if (scalarLike && strongDistance && cleanGuard && rmw && !externalWar &&
+      candidate.wawBlockerCount == 0) {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::Isolatable;
+    candidate.blockerClass = "none";
+    candidate.legalityReason =
+        "reduction isolatable: scalar-like accumulator, ISL-backed distance, "
+        "no external WAW";
+    return;
+  }
+
+  if (rmw && strongDistance && !externalWar && candidate.wawBlockerCount == 0) {
+    candidate.legalityStatus = PolyhedralReductionLegalityStatus::MaybeIsolatable;
+    candidate.blockerClass = "array_backed_accumulator";
+    candidate.legalityReason =
+        "reduction maybe_isolatable: loop-carried RMW with constant distance; "
+        "array-backed isolation not fully proven";
+    return;
+  }
+
+  candidate.legalityStatus = PolyhedralReductionLegalityStatus::MaybeIsolatable;
+  candidate.blockerClass = "partial_evidence";
+  candidate.legalityReason =
+      "reduction maybe_isolatable: recurrence detected but isolation proof "
+      "incomplete";
+}
+
+PolyhedralReductionLegalitySummary
+mlir::streamhls::polyhedral::summarizeReductionLegality(
+    llvm::ArrayRef<PolyhedralReductionCandidate> reductions) {
+  PolyhedralReductionLegalitySummary summary;
+  for (const PolyhedralReductionCandidate &reduction : reductions) {
+    switch (reduction.legalityStatus) {
+    case PolyhedralReductionLegalityStatus::Isolatable:
+      ++summary.reductionIsolatableCount;
+      break;
+    case PolyhedralReductionLegalityStatus::MaybeIsolatable:
+      ++summary.reductionMaybeIsolatableCount;
+      break;
+    case PolyhedralReductionLegalityStatus::Blocked:
+      ++summary.reductionBlockedCount;
+      break;
+    case PolyhedralReductionLegalityStatus::Unknown:
+      ++summary.reductionUnknownCount;
+      break;
+    }
+    summary.reductionWawBlockerCount += reduction.wawBlockerCount;
+    if (reduction.loopCarriedDistanceClass == "symbolic")
+      ++summary.reductionSymbolicDistanceCount;
+    if (reduction.guardClass == "converted_guarded_update" ||
+        reduction.guardClass == "unconverted_guard")
+      ++summary.reductionGuardedUpdateCount;
+  }
+  return summary;
+}
 
 llvm::SmallVector<PolyhedralReductionCandidate, 8>
 mlir::streamhls::polyhedral::detectPolyhedralReductions(
@@ -492,6 +891,10 @@ mlir::streamhls::polyhedral::detectPolyhedralReductions(
 
 void mlir::streamhls::polyhedral::applyReductionDiagnostics(
     PolyhedralScop &scop, PolyhedralDataflowGraph &pdfg) {
+  for (PolyhedralReductionCandidate &reduction : scop.reductions)
+    classifyReductionLegality(reduction, scop, pdfg);
+  scop.reductionLegalitySummary = summarizeReductionLegality(scop.reductions);
+
   for (PolyhedralDataflowNode &node : pdfg.nodes) {
     node.isReductionCandidate = false;
     node.reductionIds.clear();
@@ -509,6 +912,10 @@ void mlir::streamhls::polyhedral::applyReductionDiagnostics(
       if (!node.reductionReason.empty())
         node.reductionReason += "; ";
       node.reductionReason += reduction.reason;
+      if (!reduction.legalityReason.empty()) {
+        node.reductionReason += "; ";
+        node.reductionReason += reduction.legalityReason;
+      }
     }
   }
 
@@ -560,6 +967,20 @@ void mlir::streamhls::polyhedral::applyReductionDiagnostics(
   features.partialSumStreamCandidateCount = 0;
   features.privateScalarCandidateCount = 0;
   features.unknownReductionCount = 0;
+  features.reductionIsolatableCount =
+      scop.reductionLegalitySummary.reductionIsolatableCount;
+  features.reductionMaybeIsolatableCount =
+      scop.reductionLegalitySummary.reductionMaybeIsolatableCount;
+  features.reductionBlockedCount =
+      scop.reductionLegalitySummary.reductionBlockedCount;
+  features.reductionUnknownLegalityCount =
+      scop.reductionLegalitySummary.reductionUnknownCount;
+  features.reductionWawBlockerCount =
+      scop.reductionLegalitySummary.reductionWawBlockerCount;
+  features.reductionSymbolicDistanceCount =
+      scop.reductionLegalitySummary.reductionSymbolicDistanceCount;
+  features.reductionGuardedUpdateCount =
+      scop.reductionLegalitySummary.reductionGuardedUpdateCount;
 
   for (const PolyhedralReductionCandidate &reduction : scop.reductions) {
     ++features.reductionCandidateCount;

@@ -266,3 +266,25 @@ analysis_docs/45_schedule_filtered_waw_and_symbolic_distance.md
 ```
 
 Schedule-filtered WAW diagnostics and symbolic distance classification. Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 20
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralReduction.h (legality status/evidence)
+lib/Analysis/Polyhedral/PolyhedralReduction.cpp (classifyReductionLegality)
+include/streamhls/Analysis/Polyhedral/PolyhedralScop.h (reductionLegalitySummary)
+include/streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h (legality feature counters)
+lib/Analysis/Polyhedral/PolyhedralPartition.cpp (legality-aware isolate_reduction)
+lib/Analysis/Polyhedral/PolyhedralHlsPrep.cpp (reduction legality hints)
+lib/Analysis/Polyhedral/PolyhedralDump.cpp (legality JSON/human fields)
+test/polyhedral_synthetic: reduction_simple_sum, reduction_guarded_update,
+  reduction_external_waw_blocker, reduction_disjoint_output_write,
+  reduction_symbolic_distance
+scripts/run_polyhedral_sidepath_baseline.sh (new synthetics + CSV columns)
+docs/polyhedral_sidepath/reduction_legality_diagnostics.md
+docs/polyhedral_sidepath/reduction_diagnostics.md
+docs/polyhedral_sidepath/hls_preparation_plan.md
+analysis_docs/46_reduction_legality_diagnostics.md
+```
+
+Reduction legality diagnostics combining dependence/distance/WAW/footprint/guard evidence. Default pipeline and HLS C unchanged.

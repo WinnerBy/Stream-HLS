@@ -9,6 +9,22 @@
 
 using namespace mlir::streamhls::polyhedral;
 
+static bool isAccumulatorReductionKind(PolyhedralReductionKind kind) {
+  switch (kind) {
+  case PolyhedralReductionKind::ReadModifyWrite:
+  case PolyhedralReductionKind::LoopCarriedAccumulator:
+  case PolyhedralReductionKind::InitUpdateFinalCandidate:
+  case PolyhedralReductionKind::PrivateScalarCandidate:
+  case PolyhedralReductionKind::PartialSumStreamCandidate:
+    return true;
+  case PolyhedralReductionKind::NotReduction:
+  case PolyhedralReductionKind::SameMemrefReadWrite:
+  case PolyhedralReductionKind::UnknownReduction:
+    return false;
+  }
+  return false;
+}
+
 const char *mlir::streamhls::polyhedral::stringifyHlsPrepOutputKind(
     PolyhedralHlsPrepOutputKind kind) {
   switch (kind) {
@@ -179,16 +195,46 @@ mlir::streamhls::polyhedral::buildPolyhedralHlsPrepPlan(
   }
 
   for (const PolyhedralReductionCandidate &reduction : scop.reductions) {
-    if (reduction.kind != PolyhedralReductionKind::PartialSumStreamCandidate)
+    if (!isAccumulatorReductionKind(reduction.kind) &&
+        reduction.kind != PolyhedralReductionKind::PartialSumStreamCandidate)
       continue;
     llvm::SmallVector<unsigned, 1> memrefs;
     if (reduction.memrefId >= 0)
       memrefs.push_back(static_cast<unsigned>(reduction.memrefId));
-    addHint(plan, "partial_sum_stream", stringifyReductionKind(reduction.kind),
-            "experimental", "medium",
-            "partial-sum stream candidate requires reduction legality checks",
-            {reduction.nodeId}, {}, memrefs, {reduction.reductionId});
-    ++experimentalHints;
+
+    std::string readiness = "experimental";
+    std::string confidence = "low";
+    switch (reduction.legalityStatus) {
+    case PolyhedralReductionLegalityStatus::Isolatable:
+      readiness = "partial";
+      confidence = "medium";
+      break;
+    case PolyhedralReductionLegalityStatus::MaybeIsolatable:
+      readiness = "experimental";
+      confidence = "medium";
+      break;
+    case PolyhedralReductionLegalityStatus::Blocked:
+      readiness = "not_ready";
+      confidence = "high";
+      break;
+    case PolyhedralReductionLegalityStatus::Unknown:
+      break;
+    }
+
+    std::string reason = reduction.legalityReason.empty()
+                             ? reduction.reason
+                             : reduction.legalityReason;
+    addHint(plan, "reduction",
+            stringifyReductionLegalityStatus(reduction.legalityStatus),
+            readiness, confidence, reason, {reduction.nodeId}, {}, memrefs,
+            {reduction.reductionId});
+    if (reduction.kind == PolyhedralReductionKind::PartialSumStreamCandidate)
+      ++experimentalHints;
+    else if (reduction.legalityStatus ==
+             PolyhedralReductionLegalityStatus::Isolatable)
+      ++readyHints;
+    else
+      ++experimentalHints;
   }
 
   addHint(plan, "json_sidecar", "export_pdfg_and_dse_features", "partial",

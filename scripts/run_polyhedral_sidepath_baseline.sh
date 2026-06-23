@@ -34,6 +34,11 @@ SYNTHETIC_KERNELS=(
   accumulator
   muladd_accumulator
   init_update_final
+  reduction_simple_sum
+  reduction_guarded_update
+  reduction_external_waw_blocker
+  reduction_disjoint_output_write
+  reduction_symbolic_distance
   non_reduction_same_memref
   guarded_accumulator
   guarded_positive_index
@@ -176,7 +181,9 @@ if status_log.exists():
 fields = [
     "kernel", "status", "stmt_count", "access_instance_count", "node_count",
     "edge_count", "exact_edges", "fifo_yes", "fifo_maybe", "fifo_no",
-    "reduction_count", "partial_sum_count", "split_pc", "isolate_reduction",
+    "reduction_count", "partial_sum_count", "reduction_isolatable",
+    "reduction_maybe", "reduction_blocked", "reduction_waw_blockers",
+    "split_pc", "isolate_reduction",
     "broadcast_fanout", "memory_backed", "avoid_partition", "hls_prep_readiness",
     "unsupported_count", "notes",
 ]
@@ -218,6 +225,10 @@ for json_path in sorted(json_dir.glob("*.json")):
     row["fifo_no"] = fifo.get("fifo_no", 0)
     row["reduction_count"] = reduction.get("reduction_candidate_count", 0)
     row["partial_sum_count"] = reduction.get("partial_sum_stream_candidate_count", 0)
+    row["reduction_isolatable"] = reduction.get("reduction_isolatable_count", 0)
+    row["reduction_maybe"] = reduction.get("reduction_maybe_isolatable_count", 0)
+    row["reduction_blocked"] = reduction.get("reduction_blocked_count", 0)
+    row["reduction_waw_blockers"] = reduction.get("reduction_waw_blocker_count", 0)
     row["split_pc"] = partition.get("split_producer_consumer", 0)
     row["isolate_reduction"] = partition.get("isolate_reduction", 0)
     row["broadcast_fanout"] = partition.get("broadcast_fanout", 0)
