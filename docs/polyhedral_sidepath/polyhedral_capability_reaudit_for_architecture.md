@@ -6,9 +6,9 @@ Round 29. Full audit: workspace `analysis_docs/55_polyhedral_capability_reaudit_
 
 - Polyhedral evidence is **architecture-grade** but **not HLS-emit-ready** alone.
 - `RAWMust` = dependence existence, not streaming legality.
-- `schedule_trust_facts` are global projections; pair `orderedRelation` missing.
+- `schedule_trust_facts` now receive pair `orderedRelation` when PC proof computes ordered dep
 - Old PDFG is **not** suitable as future core graph; fields are reusable as hints.
-- Selected kernels: `ready_for_pdfg_v2=true`, `ready_for_hls_emit_bridge=false`.
+- Selected kernels: PC proofs + memory plans built; `ready_for_hls_emit_bridge=false`.
 
 ## Helper
 

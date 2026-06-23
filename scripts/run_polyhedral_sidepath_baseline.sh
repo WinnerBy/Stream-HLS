@@ -80,6 +80,10 @@ SYNTHETIC_KERNELS=(
   evidence_core_schedule_pair_trust
   evidence_core_pdfg_refs
   evidence_core_waw_refs
+  producer_consumer_basic_raw
+  producer_consumer_missing_pair_order
+  producer_consumer_waw_blocker
+  memory_plan_basic
 )
 
 FLOW_WAW_KERNELS=(

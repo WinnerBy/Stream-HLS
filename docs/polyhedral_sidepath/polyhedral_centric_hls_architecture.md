@@ -22,19 +22,22 @@ Front-end normalization (reuse Stream-HLS/codo lowering)
 
 **PolyhedralTaskGraph** — not PolyhedralPDFG v2 evolution of diagnostic PDFG.
 
-## Readiness flags (Round 29)
+## Readiness flags (Round 29–30)
 
 | Flag | HLS meaning |
 |------|-------------|
 | `ready_for_schema_graph` | Evidence taxonomy ready |
-| `ready_for_producer_consumer_proof` | RAW + trust (pair order still gap) |
-| `ready_for_memory_plan` | Footprint + banking available |
-| `ready_for_hls_emit_bridge` | Conservative emit gate |
+| `ready_for_producer_consumer_proof` | RAW proofs built (Round 30) |
+| `ready_for_memory_plan` | Per-memref plans with footprints (Round 30) |
+| `ready_for_hls_emit_bridge` | Requires stream + memory plan readiness |
 | `ready_for_pdfg_v2` | Schema infra only — **not HLS-ready** |
+
+## Round 30 status
+
+ProducerConsumerProof + MemoryPlan implemented. See `producer_consumer_proof_and_memory_plan.md`.
 
 ## Next rounds
 
-30: ProducerConsumerProof + MemoryPlan schema  
 31: Parametric/predicate proof  
 32: PolyhedralTaskGraph prototype  
 33: HlsPlan emit annotation bridge  

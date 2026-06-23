@@ -48,6 +48,7 @@ Files:
 | `polyhedral_evidence_core_consolidation.md` | Evidence core taxonomy + pair trust + readiness (Round 28) |
 | `polyhedral_capability_reaudit_for_architecture.md` | Capability reaudit + kernel readiness (Round 29) |
 | `polyhedral_centric_hls_architecture.md` | Polyhedral-centric HLS middle-end design (Round 29) |
+| `producer_consumer_proof_and_memory_plan.md` | ProducerConsumerProof + MemoryPlan foundation (Round 30) |
 | `reduction_diagnostics.md` | index: Round 9 detection + Round 20 legality |
 | `hls_preparation_plan.md` | HLS prep hints including reduction legality (Round 20) |
 | `regression_baseline.md` | sidepath regression summary expectations |

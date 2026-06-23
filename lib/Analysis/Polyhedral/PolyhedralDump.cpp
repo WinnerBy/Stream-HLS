@@ -13,6 +13,8 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralIslEvidence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralMemoryPlan.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralProducerConsumerProof.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 
 using namespace mlir;
@@ -1337,6 +1339,196 @@ static void printScheduleTrustJson(const PolyhedralScop &scop, bool computeDeps,
      << "\n  },\n";
 }
 
+static void printProducerConsumerProofsJson(const PolyhedralScop &scop,
+                                            bool computeDeps,
+                                            llvm::raw_ostream &os) {
+  os << "  \"producer_consumer_proofs\": [\n";
+  if (computeDeps) {
+    for (auto pair : llvm::enumerate(scop.producerConsumerProofs)) {
+      const PolyhedralProducerConsumerProof &proof = pair.value();
+      os << "    {\"proof_id\": " << proof.proofId << ", \"producer_stmt\": "
+         << proof.producerStmtId << ", \"consumer_stmt\": "
+         << proof.consumerStmtId << ", \"memref_id\": " << proof.memrefId
+         << ", \"memref_name\": ";
+      printJsonString(proof.memrefName, os);
+      os << ", \"producer_access_ids\": [";
+      printUnsignedListJson(proof.producerAccessIds, os);
+      os << "], \"consumer_access_ids\": [";
+      printUnsignedListJson(proof.consumerAccessIds, os);
+      os << "], \"dependence_fact_id\": ";
+      if (proof.dependenceFactId)
+        os << *proof.dependenceFactId;
+      else
+        os << "null";
+      os << ", \"schedule_trust_id\": ";
+      if (proof.scheduleTrustId)
+        os << *proof.scheduleTrustId;
+      else
+        os << "null";
+      os << ", \"dependence_relation_available\": "
+         << (proof.dependenceRelationAvailable ? "true" : "false")
+         << ", \"schedule_order_relation_available\": "
+         << (proof.scheduleOrderRelationAvailable ? "true" : "false")
+         << ", \"ordered_dependence_relation_available\": "
+         << (proof.orderedDependenceRelationAvailable ? "true" : "false");
+#if STREAMHLS_ENABLE_POLYHEDRAL
+      if (proof.orderedDependenceRelation.isValid()) {
+        os << ", \"ordered_dependence_relation\": ";
+        printJsonString(proof.orderedDependenceRelation.toString(), os);
+      }
+#endif
+      os << ", \"dependence_kind_v2\": ";
+      printJsonString(proof.dependenceKindV2, os);
+      os << ", \"dependence_certainty\": ";
+      printJsonString(proof.dependenceCertainty, os);
+      os << ", \"dependence_source\": ";
+      printJsonString(proof.dependenceSource, os);
+      os << ", \"schedule_order_status\": ";
+      printJsonString(proof.scheduleOrderStatus, os);
+      os << ", \"producer_consumer_status\": ";
+      printJsonString(proof.producerConsumerStatus, os);
+      os << ", \"distance_class\": ";
+      printJsonString(proof.distanceClass, os);
+      os << ", \"constant_distance\": [";
+      for (auto it = proof.constantDistance.begin();
+           it != proof.constantDistance.end(); ++it) {
+        if (it != proof.constantDistance.begin())
+          os << ", ";
+        os << *it;
+      }
+      os << "], \"token_domain_status\": ";
+      printJsonString(proof.tokenDomainStatus, os);
+      os << ", \"guard_alignment_status\": ";
+      printJsonString(proof.guardAlignmentStatus, os);
+      os << ", \"fifo_depth_class\": ";
+      printJsonString(proof.fifoDepthClass, os);
+      os << ", \"waw_blocker_ids\": [";
+      printUnsignedListJson(proof.wawBlockerIds, os);
+      os << "], \"has_war_blocker\": "
+         << (proof.hasWarBlocker ? "true" : "false")
+         << ", \"reduction_interaction_ids\": [";
+      printUnsignedListJson(proof.reductionInteractionIds, os);
+      os << "], \"banking_requirement_ids\": [";
+      printUnsignedListJson(proof.bankingRequirementIds, os);
+      os << "], \"proof_status_v2\": ";
+      printJsonString(proof.proofStatusV2, os);
+      os << ", \"evidence_refs\": ";
+      printEvidenceRefsJson(proof.evidenceRefs, os);
+      os << "}";
+      if (pair.index() + 1 != scop.producerConsumerProofs.size())
+        os << ",";
+      os << "\n";
+    }
+  }
+  os << "  ],\n";
+  const PolyhedralProducerConsumerSummary &pcSummary =
+      scop.producerConsumerSummary;
+  os << "  \"producer_consumer_summary\": {\n";
+  os << "    \"proof_count\": " << (computeDeps ? pcSummary.proofCount : 0)
+     << ",\n    \"ordered_dependence_count\": "
+     << (computeDeps ? pcSummary.orderedDependenceCount : 0)
+     << ",\n    \"missing_pair_order_count\": "
+     << (computeDeps ? pcSummary.missingPairOrderCount : 0)
+     << ",\n    \"blocked_by_waw_count\": "
+     << (computeDeps ? pcSummary.blockedByWawCount : 0)
+     << ",\n    \"blocked_by_war_count\": "
+     << (computeDeps ? pcSummary.blockedByWarCount : 0)
+     << ",\n    \"unknown_predicate_count\": "
+     << (computeDeps ? pcSummary.unknownPredicateCount : 0)
+     << ",\n    \"constant_distance_count\": "
+     << (computeDeps ? pcSummary.constantDistanceCount : 0)
+     << ",\n    \"symbolic_distance_count\": "
+     << (computeDeps ? pcSummary.symbolicDistanceCount : 0)
+     << ",\n    \"ready_for_predicate_analysis\": "
+     << (computeDeps && pcSummary.readyForPredicateAnalysis ? "true" : "false")
+     << ",\n    \"ready_for_hls_stream_plan\": "
+     << (computeDeps && pcSummary.readyForHlsStreamPlan ? "true" : "false")
+     << ",\n    \"blocking_reasons\": [";
+  if (computeDeps) {
+    for (auto it = pcSummary.blockingReasons.begin();
+         it != pcSummary.blockingReasons.end(); ++it) {
+      if (it != pcSummary.blockingReasons.begin())
+        os << ", ";
+      printJsonString(*it, os);
+    }
+  }
+  os << "]\n  },\n";
+}
+
+static void printMemoryPlansJson(const PolyhedralScop &scop, bool computeDeps,
+                                 llvm::raw_ostream &os) {
+  os << "  \"memory_plans\": [\n";
+  if (computeDeps) {
+    for (auto pair : llvm::enumerate(scop.memoryPlans)) {
+      const PolyhedralMemoryPlan &plan = pair.value();
+      os << "    {\"plan_id\": " << plan.planId << ", \"memref_id\": "
+         << plan.memrefId << ", \"memref_name\": ";
+      printJsonString(plan.memrefName, os);
+      os << ", \"footprint_ids\": [";
+      printUnsignedListJson(plan.footprintIds, os);
+      os << "], \"access_ids\": [";
+      printUnsignedListJson(plan.accessIds, os);
+      os << "], \"dependence_fact_ids\": [";
+      printUnsignedListJson(plan.dependenceFactIds, os);
+      os << "], \"waw_blocker_ids\": [";
+      printUnsignedListJson(plan.wawBlockerIds, os);
+      os << "], \"has_war_blocker\": "
+         << (plan.hasWarBlocker ? "true" : "false")
+         << ", \"banking_diagnostic_ids\": [";
+      printUnsignedListJson(plan.bankingDiagnosticIds, os);
+      os << "], \"partition_opportunity_ids\": [";
+      printUnsignedListJson(plan.partitionOpportunityIds, os);
+      os << "], \"reduction_interaction_ids\": [";
+      printUnsignedListJson(plan.reductionInteractionIds, os);
+      os << "], \"footprint_status\": ";
+      printJsonString(plan.footprintStatus, os);
+      os << ", \"banking_status\": ";
+      printJsonString(plan.bankingStatus, os);
+      os << ", \"partition_status\": ";
+      printJsonString(plan.partitionStatus, os);
+      os << ", \"reuse_buffer_status\": ";
+      printJsonString(plan.reuseBufferStatus, os);
+      os << ", \"hazard_status\": ";
+      printJsonString(plan.hazardStatus, os);
+      os << ", \"memory_plan_status\": ";
+      printJsonString(plan.memoryPlanStatus, os);
+      os << ", \"proof_status_v2\": ";
+      printJsonString(plan.proofStatusV2, os);
+      os << ", \"evidence_refs\": ";
+      printEvidenceRefsJson(plan.evidenceRefs, os);
+      os << "}";
+      if (pair.index() + 1 != scop.memoryPlans.size())
+        os << ",";
+      os << "\n";
+    }
+  }
+  os << "  ],\n";
+  const PolyhedralMemoryPlanSummary &mpSummary = scop.memoryPlanSummary;
+  os << "  \"memory_plan_summary\": {\n";
+  os << "    \"memory_plan_count\": "
+     << (computeDeps ? mpSummary.memoryPlanCount : 0)
+     << ",\n    \"plans_with_footprints\": "
+     << (computeDeps ? mpSummary.plansWithFootprints : 0)
+     << ",\n    \"plans_with_banking_diagnostics\": "
+     << (computeDeps ? mpSummary.plansWithBankingDiagnostics : 0)
+     << ",\n    \"plans_with_partition_candidates\": "
+     << (computeDeps ? mpSummary.plansWithPartitionCandidates : 0)
+     << ",\n    \"plans_with_hazard_blockers\": "
+     << (computeDeps ? mpSummary.plansWithHazardBlockers : 0)
+     << ",\n    \"ready_for_hls_memory_plan\": "
+     << (computeDeps && mpSummary.readyForHlsMemoryPlan ? "true" : "false")
+     << ",\n    \"blocking_reasons\": [";
+  if (computeDeps) {
+    for (auto it = mpSummary.blockingReasons.begin();
+         it != mpSummary.blockingReasons.end(); ++it) {
+      if (it != mpSummary.blockingReasons.begin())
+        os << ", ";
+      printJsonString(*it, os);
+    }
+  }
+  os << "]\n  },\n";
+}
+
 static void printEvidenceReadinessJson(const PolyhedralScop &scop,
                                        bool enabled, llvm::raw_ostream &os) {
   const PolyhedralEvidenceReadiness &r = scop.evidenceReadiness;
@@ -1881,6 +2073,8 @@ static void printSidepathSummaryBlocks(const PolyhedralScop &scop,
   }
   os << "]\n  },\n";
   printScheduleTrustJson(scop, computeDeps, os);
+  printProducerConsumerProofsJson(scop, computeDeps, os);
+  printMemoryPlansJson(scop, computeDeps, os);
   printEvidenceReadinessJson(scop, computeDeps || dumpDataflowGraph, os);
 
   os << "  \"pdfg_summary\": {\n";

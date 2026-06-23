@@ -17,6 +17,8 @@
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/IslScheduleOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralMemoryPlan.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralProducerConsumerProof.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralEvidenceCore.h"
 #include "llvm/ADT/SmallVector.h"
@@ -71,6 +73,10 @@ struct PolyhedralScop {
   llvm::SmallVector<PolyhedralScheduleTrustFact, 64> scheduleTrustFacts;
   PolyhedralScheduleTrustSummary scheduleTrustSummary;
   PolyhedralEvidenceReadiness evidenceReadiness;
+  llvm::SmallVector<PolyhedralProducerConsumerProof, 16> producerConsumerProofs;
+  PolyhedralProducerConsumerSummary producerConsumerSummary;
+  llvm::SmallVector<PolyhedralMemoryPlan, 8> memoryPlans;
+  PolyhedralMemoryPlanSummary memoryPlanSummary;
 
   std::string unionDomainText;
   std::string readUnionMapText;

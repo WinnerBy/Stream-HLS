@@ -8,7 +8,8 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScheduleTree.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
-#include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralMemoryPlan.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralProducerConsumerProof.h"
 
 #include "llvm/ADT/STLExtras.h"
 
@@ -459,60 +460,6 @@ void mlir::streamhls::polyhedral::finalizePolyhedralEvidenceCore(
   readiness.readyForSchemaGraph =
       readiness.liveEvidenceCoreReady && readiness.dependenceTaxonomyAvailable;
 
-  unsigned provenRawEdgeCount = 0;
-  unsigned liveRelationEdgeCount = 0;
-  for (const PolyhedralDataflowEdge &edge : scop.dataflowGraph.edges) {
-    if (edge.kind == PolyhedralDataflowEdgeKind::RAW &&
-        edge.proofStatusV2 == "proven")
-      ++provenRawEdgeCount;
-    if (edge.liveRelationAvailable)
-      ++liveRelationEdgeCount;
-  }
-  const bool pairOrderRelationMissing = llvm::all_of(
-      scop.scheduleTrustFacts,
-      [](const PolyhedralScheduleTrustFact &fact) {
-        return !fact.relationAvailable;
-      });
-  readiness.readyForProducerConsumerProof =
-      readiness.readyForSchemaGraph && readiness.schedulePairTrustAvailable &&
-      provenRawEdgeCount > 0 && readiness.proofConflictCount == 0;
-  if (pairOrderRelationMissing)
-    readiness.producerConsumerBlockers.push_back(
-        "pair-level ordered schedule relation unavailable");
-  if (provenRawEdgeCount == 0)
-    readiness.producerConsumerBlockers.push_back(
-        "no proven RAW edges with execution-order evidence");
-  if (readiness.proofConflictCount > 0)
-    readiness.producerConsumerBlockers.push_back(
-        "conflicting evidence between modules");
-
-  const bool footprintsAvailable = !scop.accessFootprints.empty();
-  const bool bankingAvailable = !scop.arrayBankingDiagnostics.empty();
-  readiness.readyForMemoryPlan = readiness.readyForSchemaGraph &&
-                                 footprintsAvailable && bankingAvailable;
-  if (!footprintsAvailable)
-    readiness.memoryPlanBlockers.push_back("access footprints unavailable");
-  if (!bankingAvailable)
-    readiness.memoryPlanBlockers.push_back(
-        "array banking diagnostics unavailable");
-
-  const bool hlsPrepPartialOrBetter =
-      scop.hlsPrepPlan.overallReadiness == "ready" ||
-      scop.hlsPrepPlan.overallReadiness == "partial";
-  const bool experimentalWar = scop.dependences.war.status == "partial" ||
-                              scop.dependences.war.status ==
-                                  "experimental-unavailable";
-  readiness.readyForHlsEmitBridge =
-      readiness.readyForProducerConsumerProof && hlsPrepPartialOrBetter &&
-      !experimentalWar;
-  if (!hlsPrepPartialOrBetter)
-    readiness.hlsEmitBlockers.push_back(
-        "HLS prep plan not ready/partial: " +
-        scop.hlsPrepPlan.overallReadiness);
-  if (experimentalWar)
-    readiness.hlsEmitBlockers.push_back(
-        "experimental WAR dependence diagnostics");
-
   if (!readiness.liveEvidenceCoreReady)
     readiness.blockingReasons.push_back("live evidence core incomplete");
   if (readiness.coreTextFallbackCount > 0)
@@ -521,4 +468,48 @@ void mlir::streamhls::polyhedral::finalizePolyhedralEvidenceCore(
     readiness.blockingReasons.push_back("schedule pair trust unavailable");
   if (!readiness.dependenceTaxonomyAvailable)
     readiness.blockingReasons.push_back("dependence taxonomy incomplete");
+
+  buildProducerConsumerProofs(scop);
+  buildMemoryPlans(scop);
+
+  const PolyhedralProducerConsumerSummary &pcSummary =
+      scop.producerConsumerSummary;
+  const PolyhedralMemoryPlanSummary &mpSummary = scop.memoryPlanSummary;
+
+  readiness.readyForProducerConsumerProof =
+      readiness.readyForSchemaGraph && pcSummary.proofCount > 0;
+  readiness.producerConsumerBlockers.clear();
+  readiness.producerConsumerBlockers.assign(
+      pcSummary.blockingReasons.begin(), pcSummary.blockingReasons.end());
+
+  readiness.readyForMemoryPlan =
+      readiness.readyForSchemaGraph && mpSummary.memoryPlanCount > 0 &&
+      mpSummary.plansWithFootprints > 0;
+  readiness.memoryPlanBlockers.clear();
+  readiness.memoryPlanBlockers.assign(mpSummary.blockingReasons.begin(),
+                                      mpSummary.blockingReasons.end());
+
+  const bool experimentalWar = scop.dependences.war.status == "partial" ||
+                              scop.dependences.war.status ==
+                                  "experimental-unavailable";
+  const bool hlsPrepPartialOrBetter =
+      scop.hlsPrepPlan.overallReadiness == "ready" ||
+      scop.hlsPrepPlan.overallReadiness == "partial";
+  readiness.readyForHlsEmitBridge =
+      pcSummary.readyForHlsStreamPlan && mpSummary.readyForHlsMemoryPlan &&
+      hlsPrepPartialOrBetter && !experimentalWar;
+  readiness.hlsEmitBlockers.clear();
+  if (!pcSummary.readyForHlsStreamPlan)
+    readiness.hlsEmitBlockers.push_back(
+        "producer_consumer_summary.ready_for_hls_stream_plan is false");
+  if (!mpSummary.readyForHlsMemoryPlan)
+    readiness.hlsEmitBlockers.push_back(
+        "memory_plan_summary.ready_for_hls_memory_plan is false");
+  if (!hlsPrepPartialOrBetter)
+    readiness.hlsEmitBlockers.push_back(
+        "HLS prep plan not ready/partial: " +
+        scop.hlsPrepPlan.overallReadiness);
+  if (experimentalWar)
+    readiness.hlsEmitBlockers.push_back(
+        "experimental WAR dependence diagnostics");
 }

@@ -406,3 +406,18 @@ analysis_docs/58_polyhedral_centric_hls_architecture.md
 docs/polyhedral_sidepath/polyhedral_capability_reaudit_for_architecture.md
 docs/polyhedral_sidepath/polyhedral_centric_hls_architecture.md
 ```
+
+## Added/Updated Round 30
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralProducerConsumerProof.h
+include/streamhls/Analysis/Polyhedral/PolyhedralMemoryPlan.h
+lib/Analysis/Polyhedral/PolyhedralProducerConsumerProof.cpp
+lib/Analysis/Polyhedral/PolyhedralMemoryPlan.cpp
+PolyhedralScop: producerConsumerProofs, memoryPlans + summaries
+PolyhedralEvidenceCore: build PC proof + memory plan; readiness update
+PolyhedralDump: producer_consumer_* + memory_plan_* JSON
+test/polyhedral_synthetic/producer_consumer_*.mlir, memory_plan_basic.mlir
+docs/polyhedral_sidepath/producer_consumer_proof_and_memory_plan.md
+analysis_docs/59_producer_consumer_proof_and_memory_plan.md
+```
