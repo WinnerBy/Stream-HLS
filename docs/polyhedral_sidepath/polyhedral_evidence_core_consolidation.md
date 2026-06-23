@@ -18,3 +18,5 @@ test/polyhedral_synthetic/evidence_core_*.mlir (4 kernels)
 ## Non-goals
 
 No PDFG v2 refactor, no pipeline/HLS C changes, flow WAW remains default off.
+
+> Round 29: readiness split + architecture audit. See `polyhedral_centric_hls_architecture.md`.

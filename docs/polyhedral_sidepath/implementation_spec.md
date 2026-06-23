@@ -103,3 +103,5 @@ Round 14: ISL-backed dependence distance; see `isl_backed_dependence_distance.md
 Round 15: structured dependence facts; see `structured_isl_dependence_edges.md`.
 
 Round 28: evidence core consolidation; see `polyhedral_evidence_core_consolidation.md`.
+
+Round 29: polyhedral-centric architecture; evidence layer is not constrained to old PDFG. See `polyhedral_centric_hls_architecture.md`.

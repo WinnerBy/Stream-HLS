@@ -100,7 +100,14 @@ struct PolyhedralEvidenceReadiness {
   unsigned proofConflictCount = 0;
   unsigned coreTextFallbackCount = 0;
   bool readyForPdfgV2 = false;
+  bool readyForSchemaGraph = false;
+  bool readyForProducerConsumerProof = false;
+  bool readyForMemoryPlan = false;
+  bool readyForHlsEmitBridge = false;
   llvm::SmallVector<std::string, 8> blockingReasons;
+  llvm::SmallVector<std::string, 8> producerConsumerBlockers;
+  llvm::SmallVector<std::string, 8> memoryPlanBlockers;
+  llvm::SmallVector<std::string, 8> hlsEmitBlockers;
 };
 
 int findScheduleTrustFactId(const PolyhedralScop &scop, unsigned srcStmtId,

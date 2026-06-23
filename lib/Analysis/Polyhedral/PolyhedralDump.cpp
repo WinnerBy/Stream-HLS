@@ -1357,11 +1357,46 @@ static void printEvidenceReadinessJson(const PolyhedralScop &scop,
      << (enabled ? r.coreTextFallbackCount : 0)
      << ",\n    \"ready_for_pdfg_v2\": "
      << (enabled && r.readyForPdfgV2 ? "true" : "false")
+     << ",\n    \"ready_for_schema_graph\": "
+     << (enabled && r.readyForSchemaGraph ? "true" : "false")
+     << ",\n    \"ready_for_producer_consumer_proof\": "
+     << (enabled && r.readyForProducerConsumerProof ? "true" : "false")
+     << ",\n    \"ready_for_memory_plan\": "
+     << (enabled && r.readyForMemoryPlan ? "true" : "false")
+     << ",\n    \"ready_for_hls_emit_bridge\": "
+     << (enabled && r.readyForHlsEmitBridge ? "true" : "false")
      << ",\n    \"blocking_reasons\": [";
   if (enabled) {
     for (auto it = r.blockingReasons.begin(); it != r.blockingReasons.end();
          ++it) {
       if (it != r.blockingReasons.begin())
+        os << ", ";
+      printJsonString(*it, os);
+    }
+  }
+  os << "],\n    \"producer_consumer_blockers\": [";
+  if (enabled) {
+    for (auto it = r.producerConsumerBlockers.begin();
+         it != r.producerConsumerBlockers.end(); ++it) {
+      if (it != r.producerConsumerBlockers.begin())
+        os << ", ";
+      printJsonString(*it, os);
+    }
+  }
+  os << "],\n    \"memory_plan_blockers\": [";
+  if (enabled) {
+    for (auto it = r.memoryPlanBlockers.begin();
+         it != r.memoryPlanBlockers.end(); ++it) {
+      if (it != r.memoryPlanBlockers.begin())
+        os << ", ";
+      printJsonString(*it, os);
+    }
+  }
+  os << "],\n    \"hls_emit_blockers\": [";
+  if (enabled) {
+    for (auto it = r.hlsEmitBlockers.begin(); it != r.hlsEmitBlockers.end();
+         ++it) {
+      if (it != r.hlsEmitBlockers.begin())
         os << ", ";
       printJsonString(*it, os);
     }

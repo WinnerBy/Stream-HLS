@@ -393,3 +393,16 @@ test/polyhedral_synthetic/evidence_core_*.mlir (4 kernels)
 docs/polyhedral_sidepath/polyhedral_evidence_core_consolidation.md
 analysis_docs/54_polyhedral_evidence_core_consolidation.md
 ```
+
+## Added/Updated Round 29
+
+```text
+scripts/audit_polyhedral_kernel_readiness.py
+PolyhedralEvidenceReadiness split flags (schema/PC/memory/HLS)
+analysis_docs/55_polyhedral_capability_reaudit_for_architecture.md
+analysis_docs/56_streamhls_reusable_infrastructure_audit.md
+analysis_docs/57_codo_reusable_dataflow_audit.md
+analysis_docs/58_polyhedral_centric_hls_architecture.md
+docs/polyhedral_sidepath/polyhedral_capability_reaudit_for_architecture.md
+docs/polyhedral_sidepath/polyhedral_centric_hls_architecture.md
+```
