@@ -2,7 +2,9 @@
 
 **Round 13** — read-only capability audit of the polyhedral sidepath on branch `polyhedral-isl-mvp`.
 
-Full report (workspace):
+**Round 22** — extended comparison vs Polymer and Polly/ISL: `polyhedral_capability_audit_against_polymer_polly.md` (repo) and workspace `48_polyhedral_capability_audit_against_polymer_polly.md`.
+
+Full Round 13 report (workspace):
 
 ```text
 <workspace-root>/analysis_docs/39_polyhedral_core_audit_and_gap_analysis.md
@@ -47,3 +49,7 @@ Default pipeline and HLS C emit: unchanged.
 ## Round 18 update
 
 `guardedAccessSupported` is now set from per-access `guard_to_domain` conversion status. `affine.if` guards merged by MLIR into access relations can produce ISL footprints; `scf.if` remains unsupported.
+
+## Round 22 update
+
+Re-audit vs Polymer/Polly: sidepath is strong on HLS diagnostics (footprint, WAW layer, reduction/banking legality, JSON); weak on `isl_schedule` tree, flow-based WAW, RED dependence, and param assumed/invalid contexts. See `polyhedral_capability_audit_against_polymer_polly.md`.

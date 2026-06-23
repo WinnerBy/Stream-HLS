@@ -53,6 +53,10 @@ ISL conversion API stubs; full relation conversion still pending.
 
 Guarded reduction classes, union maps, dependence diagnostics, DFG/FIFO annotation.
 
+## Round 22 update
+
+Capability re-audit vs Polymer (`extern/Polygeist/tools/polymer`) and Polly/ISL (`extern/llvm-project/polly`). See `polyhedral_capability_audit_against_polymer_polly.md` and workspace `48_polyhedral_capability_audit_against_polymer_polly.md`. Diagnostics-only scope unchanged; P0 gaps: schedule order, WAW closure, locals coverage.
+
 ## Current Status
 
 Branch: `polyhedral-isl-mvp`

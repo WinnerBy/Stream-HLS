@@ -308,3 +308,14 @@ analysis_docs/47_array_banking_legality_diagnostics.md
 ```
 
 Array banking legality diagnostics. Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 22
+
+```text
+analysis_docs/48_polyhedral_capability_audit_against_polymer_polly.md
+docs/polyhedral_sidepath/polyhedral_capability_audit_against_polymer_polly.md
+docs/polyhedral_sidepath/polyhedral_core_audit.md (pointer update)
+docs/polyhedral_sidepath/implementation_spec.md (audit pointer)
+```
+
+Read-only capability audit vs Polymer and Polly/ISL. No C++ or extern changes.
