@@ -333,3 +333,16 @@ analysis_docs/49_original_isl_schedule_tree_and_waw_closure.md
 ```
 
 Original execution `isl_schedule` tree diagnostics; schedule-backed WAW. Flow-based WAW remains disabled. Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 24
+
+```text
+PolyhedralScheduleTree.cpp (semantics validation, mapToDimension, trust gating)
+PolyhedralScop scheduleSemanticsClass / scheduleDimensionOrder / scheduleFalseOrderGuard
+PolyhedralWawDiagnostics / PolyhedralDataflowGraph / PolyhedralDependence trust gating
+test/polyhedral_synthetic/schedule_semantics_*.mlir (4 kernels)
+docs/polyhedral_sidepath/original_schedule_semantics_validation.md
+analysis_docs/50_original_schedule_semantics_validation.md
+```
+
+Schedule dimension order corrected for interleaved same-loop nests; unsafe schedules marked partial/unsupported.

@@ -61,6 +61,10 @@ Capability re-audit vs Polymer (`extern/Polygeist/tools/polymer`) and Polly/ISL 
 
 Original execution `isl_schedule` tree + `derived_schedule_map` from `isl_schedule_get_map`. WAW uses `isl_schedule_lex_lt` intersection; dependence flow prefers schedule-tree map. Flow-based WAW still disabled. See `original_isl_schedule_tree_and_waw_closure.md`.
 
+## Round 24 update
+
+Schedule tree semantics validated against MLIR loop nesting: interleaved stmts use `loop_dims_then_stmt_order`; trust gating for WAW/PDFG when `schedule_semantics_class=faithful_simple_loop_nest`. See `original_schedule_semantics_validation.md`.
+
 ## Current Status
 
 Branch: `polyhedral-isl-mvp`

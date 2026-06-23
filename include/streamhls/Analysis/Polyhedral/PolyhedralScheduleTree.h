@@ -19,25 +19,26 @@ namespace polyhedral {
 
 struct PolyhedralScop;
 
+const char *stringifyScheduleSemanticsClass(llvm::StringRef cls);
+const char *stringifyScheduleDimensionOrder(llvm::StringRef order);
+
+/// True when schedule-backed dependence/WAW/PDFG proofs may use the tree map.
+bool isScheduleTreeSemanticsFaithful(const PolyhedralScop &scop);
+
 /// Builds original execution isl_schedule tree and derived schedule map on scop.
 void buildOriginalIslSchedule(PolyhedralScop &scop, IslCtxOwner &ctxOwner);
 
 #if STREAMHLS_ENABLE_POLYHEDRAL
-/// Prefer schedule map from original isl_schedule; fallback to legacy flat union.
-/// Caller must isl_union_map_free the result.
 isl_union_map *resolveDependenceScheduleMap(const PolyhedralScop &scop,
                                             IslCtxOwner &ctxOwner,
                                             llvm::StringRef &scheduleSourceOut);
 
-/// { [d1]->[d2] : sched(d1) <lex sched(d2) } from a schedule union map.
-/// Caller must isl_union_map_free the result.
 isl_union_map *buildScheduleLexLtUnionOrder(isl_ctx *ctx,
                                             isl_union_map *scheduleUnion);
 #endif
 
 const char *stringifyProducerConsumerOrderClass(llvm::StringRef orderClass);
 
-/// Classify RAW producer-consumer order using schedule-backed evidence.
 std::string classifyProducerConsumerOrder(const PolyhedralScop &scop,
                                           unsigned srcStmtId,
                                           unsigned dstStmtId);

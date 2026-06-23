@@ -88,9 +88,8 @@ buildDependenceCoverage(const PolyhedralScop &scop) {
   bool writeOk = unionTextValid(scop.islWriteUnionMapText) &&
                  scop.islUnionWriteEntries > 0;
   bool scheduleOk =
-      (unionTextValid(scop.derivedScheduleMapText) &&
-       (scop.originalScheduleStatus == "available" ||
-        scop.originalScheduleStatus == "partial")) ||
+      (isScheduleTreeSemanticsFaithful(scop) &&
+       unionTextValid(scop.derivedScheduleMapText)) ||
       (unionTextValid(scop.islScheduleUnionMapText) &&
        scop.islUnionScheduleEntries > 0);
 
@@ -121,9 +120,8 @@ buildDependenceCoverage(const PolyhedralScop &scop) {
 
 static bool mapsAvailableForKind(const PolyhedralScop &scop, DependenceKind kind) {
   bool scheduleOk =
-      (unionTextValid(scop.derivedScheduleMapText) &&
-       (scop.originalScheduleStatus == "available" ||
-        scop.originalScheduleStatus == "partial")) ||
+      (isScheduleTreeSemanticsFaithful(scop) &&
+       unionTextValid(scop.derivedScheduleMapText)) ||
       (unionTextValid(scop.islScheduleUnionMapText) &&
        scop.islUnionScheduleEntries > 0);
   if (!unionTextValid(scop.islWriteUnionMapText) || !scheduleOk)

@@ -69,3 +69,5 @@ Core: `isl_*_from_constraint_matrices`, `isl_union_access_info_compute_flow`, `i
 `scop.stmt` extraction, Polly LLVM front-end, OpenScop/CLooG writeback, Polly CodeGen, bundled Pluto.
 
 Default pipeline and HLS C: unchanged.
+
+Round 24: schedule tree semantics validated for simple loop nests; trust gating for schedule-backed WAW/PDFG. See `original_schedule_semantics_validation.md`.

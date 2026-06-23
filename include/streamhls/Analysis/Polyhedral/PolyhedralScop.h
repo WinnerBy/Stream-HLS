@@ -76,6 +76,9 @@ struct PolyhedralScop {
   std::string originalScheduleReason;
   std::string scheduleSource = "unavailable";
   std::string derivedScheduleMapText;
+  std::string scheduleSemanticsClass = "unavailable";
+  std::string scheduleDimensionOrder = "unknown";
+  bool scheduleFalseOrderGuard = false;
   bool flowBasedWawEnabled = false;
   std::string flowBasedWawStatus = "disabled";
 

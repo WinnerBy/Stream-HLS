@@ -1807,6 +1807,10 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   os << "    isl_schedule: " << scop.islScheduleUnionMapText << "\n";
   os << "    original_schedule_status: " << scop.originalScheduleStatus << "\n";
   os << "    schedule_source: " << scop.scheduleSource << "\n";
+  os << "    schedule_semantics_class: " << scop.scheduleSemanticsClass << "\n";
+  os << "    schedule_dimension_order: " << scop.scheduleDimensionOrder << "\n";
+  os << "    schedule_false_order_guard: "
+     << (scop.scheduleFalseOrderGuard ? "true" : "false") << "\n";
   os << "    derived_schedule_map: " << scop.derivedScheduleMapText << "\n";
   os << "    entries: domain=" << scop.islUnionDomainEntries
      << " read=" << scop.islUnionReadEntries
@@ -2039,6 +2043,12 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
      << (scop.flowBasedWawEnabled ? "true" : "false");
   os << ",\n    \"flow_based_waw_status\": ";
   printJsonString(scop.flowBasedWawStatus, os);
+  os << ",\n    \"schedule_semantics_class\": ";
+  printJsonString(scop.scheduleSemanticsClass, os);
+  os << ",\n    \"schedule_dimension_order\": ";
+  printJsonString(scop.scheduleDimensionOrder, os);
+  os << ",\n    \"schedule_false_order_guard\": "
+     << (scop.scheduleFalseOrderGuard ? "true" : "false");
   os << "\n  },\n";
   os << "  \"shared_load_diagnostics\": [";
   for (auto it = scop.sharedLoadDiagnostics.begin();

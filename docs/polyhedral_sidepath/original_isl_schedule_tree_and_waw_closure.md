@@ -16,6 +16,9 @@ ordered_waw = same_element ∩ isl_union_map_lex_lt_union_map(schedule, schedule
   "schedule_source": "isl_schedule_tree|legacy_flat_map_fallback|unavailable",
   "original_schedule": "...",
   "derived_schedule_map": "...",
+  "schedule_semantics_class": "faithful_simple_loop_nest|...",
+  "schedule_dimension_order": "loop_dims_then_stmt_order|stmt_block_then_loop_dims|unknown",
+  "schedule_false_order_guard": false,
   "flow_based_waw_enabled": false
 }
 ```

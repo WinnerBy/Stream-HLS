@@ -63,6 +63,10 @@ SYNTHETIC_KERNELS=(
   waw_same_statement_schedule_tree
   waw_reverse_order_schedule_tree_empty
   producer_consumer_order_schedule_tree
+  schedule_semantics_interleaved_same_loop
+  schedule_semantics_nested_loop
+  schedule_semantics_mixed_depth_unsupported
+  schedule_semantics_false_order_guard
 )
 
 SELECTED_POLYBENCH=(

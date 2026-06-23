@@ -776,7 +776,9 @@ static void finalizeEdge(PolyhedralDataflowEdge &edge,
       buildStreamabilityReason(edge, scop, graph, hazards);
   classifyFifoOpportunity(edge, scop, graph, hazards);
 
-  edge.scheduleSource = scop.scheduleSource;
+  edge.scheduleSource = isScheduleTreeSemanticsFaithful(scop)
+                            ? scop.scheduleSource
+                            : "unavailable";
   if (edge.kind == PolyhedralDataflowEdgeKind::RAW) {
     edge.producerConsumerOrderClass =
         classifyProducerConsumerOrder(scop, edge.srcNodeId, edge.dstNodeId);

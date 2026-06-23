@@ -19,3 +19,7 @@ Optional sections:
 - PDFG distance vector `kind=symbolic`
 
 Default pipeline and HLS C unchanged.
+
+## Round 24
+
+WAW schedule filter (`isl_schedule_lex_lt`) uses `isl_schedule_tree` only when `schedule_semantics_class=faithful_simple_loop_nest`; otherwise `unknown_due_to_untrusted_schedule`. See `original_schedule_semantics_validation.md`.

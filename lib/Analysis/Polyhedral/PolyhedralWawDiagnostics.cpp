@@ -202,16 +202,18 @@ void mlir::streamhls::polyhedral::buildScheduleFilteredWawDiagnostics(
   isl_union_map *scheduleUnion =
       resolveDependenceScheduleMap(scop, ctxOwner, scheduleSource);
   isl_union_map *scheduleOrderUnion = nullptr;
+  const bool scheduleTreeTrusted = isScheduleTreeSemanticsFaithful(scop);
   const bool scheduleTreeActive = scheduleSource == "isl_schedule_tree";
   if (scheduleUnion) {
-    if (scheduleTreeActive)
+    if (scheduleTreeTrusted)
       ++scop.wawDiagnosticsSummary.originalScheduleAvailableCount;
-    scheduleOrderUnion = buildScheduleLexLtUnionOrder(ctx, scheduleUnion);
+    if (scheduleTreeTrusted)
+      scheduleOrderUnion = buildScheduleLexLtUnionOrder(ctx, scheduleUnion);
   } else {
     scheduleSource = "legacy_flat_map_fallback";
   }
 
-  if (scheduleTreeActive)
+  if (scheduleTreeTrusted)
     ++scop.wawDiagnosticsSummary.wawScheduleSourceIslScheduleCount;
   else if (scheduleSource == "legacy_flat_map_fallback")
     ++scop.wawDiagnosticsSummary.wawScheduleSourceLegacyCount;
