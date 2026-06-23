@@ -22,6 +22,16 @@ enum class StatementKind {
   Unknown,
 };
 
+/// MLIR-derived placement metadata for original schedule tree construction.
+struct PolyhedralScheduleSite {
+  unsigned stmtId = 0;
+  llvm::SmallVector<std::string, 6> loopIvNames;
+  llvm::SmallVector<unsigned, 6> loopDepths;
+  llvm::SmallVector<unsigned, 6> blockOrderPath;
+  unsigned localOrder = 0;
+  std::string scheduleSiteClass;
+};
+
 struct PolyhedralStmt {
   StmtId stmtId = 0;
   std::string name;
@@ -38,6 +48,7 @@ struct PolyhedralStmt {
   std::string islDomainText;
   std::string islScheduleText;
   unsigned lexicalOrder = 0;
+  PolyhedralScheduleSite scheduleSite;
 };
 
 const char *stringifyStatementKind(StatementKind kind);

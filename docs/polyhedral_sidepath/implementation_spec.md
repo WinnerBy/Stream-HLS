@@ -63,7 +63,11 @@ Original execution `isl_schedule` tree + `derived_schedule_map` from `isl_schedu
 
 ## Round 24 update
 
-Schedule tree semantics validated against MLIR loop nesting: interleaved stmts use `loop_dims_then_stmt_order`; trust gating for WAW/PDFG when `schedule_semantics_class=faithful_simple_loop_nest`. See `original_schedule_semantics_validation.md`.
+Schedule tree semantics validated against MLIR loop nesting: interleaved stmts use `loop_dims_then_stmt_order`; trust gating for WAW/PDFG when `schedule_semantics_class` is faithful. See `original_schedule_semantics_validation.md`.
+
+## Round 25 update
+
+MLIR loop-tree schedule builder for mixed-regular nests (`faithful_mixed_regular_nest`); gesummv/gemm schedule-available when affine prep succeeds. See `mixed_regular_schedule_tree_construction.md`.
 
 ## Current Status
 

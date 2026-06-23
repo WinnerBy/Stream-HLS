@@ -91,5 +91,7 @@ Round 15: PDFG edges link `dependenceFactId`; distance uses owned flow maps
 (`source=isl`). See `structured_isl_dependence_edges.md`.
 
 Round 24: `producer_consumer_order_class` trusts schedule tree only when
-`schedule_semantics_class=faithful_simple_loop_nest`; else
+`schedule_semantics_class` is faithful; else
 `unknown_due_to_untrusted_schedule`. See `original_schedule_semantics_validation.md`.
+
+Round 25: `faithful_mixed_regular_nest` included in faithful schedule classes.

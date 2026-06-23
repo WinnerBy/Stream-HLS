@@ -6,7 +6,7 @@ Mirror of workspace doc `analysis_docs/50_original_schedule_semantics_validation
 
 - **Principle:** wrong schedule proof is worse than missing proof.
 - **Fix:** interleaved stmts use `loop_dims_then_stmt_order`; separate loops use `stmt_block_then_loop_dims`.
-- **Trust:** WAW/PDFG use `isl_schedule_tree` only when `schedule_semantics_class=faithful_simple_loop_nest`.
+- **Trust:** WAW/PDFG use `isl_schedule_tree` only when `schedule_semantics_class` is `faithful_simple_loop_nest` or `faithful_mixed_regular_nest`.
 
 ## New JSON fields
 

@@ -5,6 +5,7 @@
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Func/IR/FuncOps.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccess.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 #include "llvm/ADT/SmallVector.h"
 
 #include <optional>
@@ -26,6 +27,8 @@ GuardKind detectGuardKind(Operation *op, func::FuncOp func);
 
 void collectEnclosingLoopBand(Operation *op, func::FuncOp func,
                               SmallVectorImpl<affine::AffineForOp> &band);
+
+void populateScheduleSite(PolyhedralStmt &stmt, func::FuncOp func);
 
 std::string buildScheduleText(const SmallVectorImpl<affine::AffineForOp> &band,
                               unsigned lexicalOrder);

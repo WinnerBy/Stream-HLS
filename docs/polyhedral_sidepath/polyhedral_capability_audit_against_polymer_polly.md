@@ -71,3 +71,5 @@ Core: `isl_*_from_constraint_matrices`, `isl_union_access_info_compute_flow`, `i
 Default pipeline and HLS C: unchanged.
 
 Round 24: schedule tree semantics validated for simple loop nests; trust gating for schedule-backed WAW/PDFG. See `original_schedule_semantics_validation.md`.
+
+Round 25: mixed-regular nests via MLIR loop-tree walk (`faithful_mixed_regular_nest`). See `mixed_regular_schedule_tree_construction.md`.

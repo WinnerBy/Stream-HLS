@@ -4,6 +4,13 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 
+#include "mlir/Dialect/Affine/IR/AffineOps.h"
+#include "mlir/Dialect/Func/IR/FuncOps.h"
+#include "mlir/Dialect/SCF/IR/SCF.h"
+#include "mlir/Dialect/Arith/IR/Arith.h"
+#include "mlir/Dialect/MemRef/IR/MemRef.h"
+#include "mlir/IR/Block.h"
+#include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 
@@ -42,6 +49,8 @@ const char *mlir::streamhls::polyhedral::stringifyScheduleSemanticsClass(
     llvm::StringRef cls) {
   if (cls == "faithful_simple_loop_nest")
     return "faithful_simple_loop_nest";
+  if (cls == "faithful_mixed_regular_nest")
+    return "faithful_mixed_regular_nest";
   if (cls == "partial_mixed_depth")
     return "partial_mixed_depth";
   if (cls == "unsupported_rank_mismatch")
@@ -59,13 +68,17 @@ const char *mlir::streamhls::polyhedral::stringifyScheduleDimensionOrder(
     return "loop_dims_then_stmt_order";
   if (order == "stmt_block_then_loop_dims")
     return "stmt_block_then_loop_dims";
+  if (order == "loop_tree_mixed_nest")
+    return "loop_tree_mixed_nest";
   return "unknown";
 }
 
 bool mlir::streamhls::polyhedral::isScheduleTreeSemanticsFaithful(
     const PolyhedralScop &scop) {
-  return scop.scheduleSemanticsClass == "faithful_simple_loop_nest" &&
-         scop.originalScheduleStatus == "available" && !scop.scheduleFalseOrderGuard;
+  if (scop.originalScheduleStatus != "available" || scop.scheduleFalseOrderGuard)
+    return false;
+  return scop.scheduleSemanticsClass == "faithful_simple_loop_nest" ||
+         scop.scheduleSemanticsClass == "faithful_mixed_regular_nest";
 }
 
 #if STREAMHLS_ENABLE_POLYHEDRAL
@@ -104,36 +117,178 @@ std::string OwnedIslSchedule::toString() const {
 
 namespace {
 
-static mlir::Operation *innermostLoopOp(const PolyhedralStmt &stmt) {
-  if (stmt.loopBand.empty())
-    return nullptr;
-  mlir::Operation *loop = stmt.loopBand.back();
-  return loop;
+struct IrScheduleBuildCtx {
+  isl_ctx *ctx = nullptr;
+  const PolyhedralScop *scop = nullptr;
+  llvm::DenseMap<mlir::Operation *, const PolyhedralStmt *> anchorMap;
+  std::string *error = nullptr;
+  bool sawIrregularCtrl = false;
+  unsigned minStmtLoopDepth = static_cast<unsigned>(-1);
+  unsigned maxStmtLoopDepth = 0;
+};
+
+static bool isNeutralScheduleOp(mlir::Operation *op) {
+  return mlir::isa<mlir::arith::ConstantOp, mlir::arith::AddFOp,
+                    mlir::arith::MulFOp, mlir::arith::SubFOp, mlir::arith::DivFOp,
+                    mlir::arith::TruncFOp, mlir::arith::ExtFOp, mlir::arith::IndexCastOp,
+                    mlir::memref::AllocOp, mlir::memref::AllocaOp,
+                    mlir::memref::DeallocOp, mlir::memref::CopyOp,
+                    mlir::func::ReturnOp>(op);
 }
 
-static bool sameLoopBand(const PolyhedralStmt &a, const PolyhedralStmt &b) {
-  if (a.loopBand.size() != b.loopBand.size())
-    return false;
-  for (unsigned i = 0, e = a.loopBand.size(); i < e; ++i) {
-    mlir::Operation *aLoop = a.loopBand[i];
-    mlir::Operation *bLoop = b.loopBand[i];
-    if (aLoop != bLoop)
-      return false;
+static bool isScheduleableStmtAnchor(mlir::Operation *op,
+                                     const IrScheduleBuildCtx &ctx) {
+  return ctx.anchorMap.contains(op);
+}
+
+static llvm::SmallVector<mlir::Operation *, 8>
+collectBlockScheduleOps(mlir::Block &block, IrScheduleBuildCtx &ctx) {
+  llvm::SmallVector<mlir::Operation *, 8> ops;
+  for (mlir::Operation &op : block) {
+    if (op.hasTrait<mlir::OpTrait::IsTerminator>())
+      continue;
+    if (isa<mlir::affine::AffineForOp>(&op)) {
+      ops.push_back(&op);
+      continue;
+    }
+    if (isa<mlir::affine::AffineIfOp, mlir::scf::ForOp, mlir::scf::IfOp,
+            mlir::affine::AffineParallelOp>(&op)) {
+      ctx.sawIrregularCtrl = true;
+      if (ctx.error)
+        *ctx.error = "unsupported_irregular_control";
+      return {};
+    }
+    if (isScheduleableStmtAnchor(&op, ctx)) {
+      ops.push_back(&op);
+      continue;
+    }
+    if (isa<mlir::affine::AffineLoadOp>(&op) || isNeutralScheduleOp(&op))
+      continue;
+    // Skip other compute/arith inside statement bodies; only reject control we
+    // cannot schedule faithfully.
+    continue;
   }
-  return true;
+  return ops;
 }
 
-static bool detectMixedDepthInterleaving(
-    llvm::ArrayRef<const PolyhedralStmt *> ordered) {
-  bool sawIncrease = false;
-  unsigned lastDepth = static_cast<unsigned>(-1);
-  for (const PolyhedralStmt *stmt : ordered) {
-    unsigned depth = stmt->loopBand.size();
-    if (lastDepth != static_cast<unsigned>(-1) && depth < lastDepth && sawIncrease)
+static isl_schedule *buildScheduleForBlock(mlir::Block *block, unsigned depth,
+                                           IrScheduleBuildCtx &ctx);
+static isl_schedule *buildScheduleForOp(mlir::Operation *op, unsigned depth,
+                                          IrScheduleBuildCtx &ctx);
+
+static isl_multi_union_pw_aff *mapToDimension(isl_union_set *uset, unsigned depth);
+static isl_schedule *buildStmtLeaf(isl_ctx *ctx, const PolyhedralStmt &stmt,
+                                   std::string &error);
+
+static isl_schedule *buildForLoopSchedule(mlir::affine::AffineForOp forOp,
+                                          unsigned depth,
+                                          IrScheduleBuildCtx &ctx) {
+  isl_schedule *child =
+      buildScheduleForBlock(forOp.getBody(), depth + 1, ctx);
+  if (!child)
+    return nullptr;
+  isl_union_set *domain = isl_schedule_get_domain(child);
+  if (!domain) {
+    if (ctx.error)
+      *ctx.error = "isl_schedule_get_domain failed";
+    isl_schedule_free(child);
+    return nullptr;
+  }
+  isl_multi_union_pw_aff *mupa = mapToDimension(domain, depth);
+  if (!mupa) {
+    if (ctx.error)
+      *ctx.error = "failed to build loop band partial schedule";
+    isl_schedule_free(child);
+    return nullptr;
+  }
+  isl_schedule *result = isl_schedule_insert_partial_schedule(child, mupa);
+  if (!result && ctx.error)
+    *ctx.error = "isl_schedule_insert_partial_schedule failed";
+  return result;
+}
+
+static isl_schedule *buildStmtAnchorSchedule(const PolyhedralStmt &stmt,
+                                             IrScheduleBuildCtx &ctx) {
+  unsigned depth = stmt.loopBand.size();
+  ctx.minStmtLoopDepth = std::min(ctx.minStmtLoopDepth, depth);
+  ctx.maxStmtLoopDepth = std::max(ctx.maxStmtLoopDepth, depth);
+  std::string err;
+  isl_schedule *leaf = buildStmtLeaf(ctx.ctx, stmt, err);
+  if (!leaf && ctx.error)
+    *ctx.error = err.empty() ? "failed to build statement leaf" : err;
+  return leaf;
+}
+
+static isl_schedule *buildScheduleForOp(mlir::Operation *op, unsigned depth,
+                                          IrScheduleBuildCtx &ctx) {
+  if (auto forOp = mlir::dyn_cast<mlir::affine::AffineForOp>(op))
+    return buildForLoopSchedule(forOp, depth, ctx);
+  if (auto it = ctx.anchorMap.find(op); it != ctx.anchorMap.end())
+    return buildStmtAnchorSchedule(*it->second, ctx);
+  if (ctx.error)
+    *ctx.error = "missing statement anchor for schedule op";
+  return nullptr;
+}
+
+static isl_schedule *buildScheduleForBlock(mlir::Block *block, unsigned depth,
+                                           IrScheduleBuildCtx &ctx) {
+  llvm::SmallVector<mlir::Operation *, 8> ops =
+      collectBlockScheduleOps(*block, ctx);
+  if (ctx.sawIrregularCtrl)
+    return nullptr;
+  if (ops.empty()) {
+    if (ctx.error)
+      *ctx.error = "empty schedule block";
+    return nullptr;
+  }
+  if (ops.size() == 1)
+    return buildScheduleForOp(ops.front(), depth, ctx);
+
+  isl_schedule *seq = nullptr;
+  for (mlir::Operation *op : ops) {
+    isl_schedule *child = buildScheduleForOp(op, depth, ctx);
+    if (!child) {
+      if (seq)
+        isl_schedule_free(seq);
+      return nullptr;
+    }
+    seq = seq ? isl_schedule_sequence(seq, child) : child;
+  }
+  return seq;
+}
+
+static void classifyLoopDepths(const PolyhedralScop &scop,
+                               unsigned &minDepth, unsigned &maxDepth) {
+  minDepth = static_cast<unsigned>(-1);
+  maxDepth = 0;
+  for (const PolyhedralStmt &stmt : scop.statements) {
+    unsigned depth = stmt.loopBand.size();
+    minDepth = std::min(minDepth, depth);
+    maxDepth = std::max(maxDepth, depth);
+  }
+  if (scop.statements.empty()) {
+    minDepth = 0;
+    maxDepth = 0;
+  }
+}
+
+static bool scopHasSameDepthInterleavedStmts(const PolyhedralScop &scop) {
+  llvm::DenseMap<mlir::Operation *, llvm::SmallVector<const PolyhedralStmt *, 4>>
+      byInnerLoop;
+  for (const PolyhedralStmt &stmt : scop.statements) {
+    if (stmt.loopBand.empty())
+      continue;
+    byInnerLoop[stmt.loopBand.back()].push_back(&stmt);
+  }
+  for (const auto &entry : byInnerLoop) {
+    if (entry.second.size() > 1) {
+      unsigned depth = entry.second.front()->loopBand.size();
+      for (const PolyhedralStmt *s : entry.second) {
+        if (s->loopBand.size() != depth)
+          return false;
+      }
       return true;
-    if (lastDepth != static_cast<unsigned>(-1) && depth > lastDepth)
-      sawIncrease = true;
-    lastDepth = depth;
+    }
   }
   return false;
 }
@@ -181,30 +336,6 @@ static isl_multi_union_pw_aff *mapToDimension(isl_union_set *uset, unsigned dept
   return isl_multi_union_pw_aff_from_union_pw_multi_aff(res);
 }
 
-static isl_schedule *wrapLoopBands(isl_schedule *child, unsigned nDim,
-                                   std::string &error) {
-  for (int dim = static_cast<int>(nDim) - 1; dim >= 0; --dim) {
-    isl_union_set *domain = isl_schedule_get_domain(child);
-    if (!domain) {
-      error = "isl_schedule_get_domain failed";
-      isl_schedule_free(child);
-      return nullptr;
-    }
-    isl_multi_union_pw_aff *mupa = mapToDimension(domain, static_cast<unsigned>(dim));
-    if (!mupa) {
-      error = "failed to build loop band partial schedule";
-      isl_schedule_free(child);
-      return nullptr;
-    }
-    child = isl_schedule_insert_partial_schedule(child, mupa);
-    if (!child) {
-      error = "isl_schedule_insert_partial_schedule failed";
-      return nullptr;
-    }
-  }
-  return child;
-}
-
 static isl_schedule *buildStmtLeaf(isl_ctx *ctx, const PolyhedralStmt &stmt,
                                    std::string &error) {
   isl_set *domain = readIslSet(ctx, stmt.islDomainText);
@@ -230,202 +361,6 @@ static isl_schedule *buildStmtLeaf(isl_ctx *ctx, const PolyhedralStmt &stmt,
     return nullptr;
   }
   return leaf;
-}
-
-static isl_schedule *buildInterleavedGroupSchedule(
-    isl_ctx *ctx, llvm::ArrayRef<const PolyhedralStmt *> stmts,
-    std::string &error) {
-  if (stmts.empty()) {
-    error = "empty interleaved group";
-    return nullptr;
-  }
-  unsigned nDim = stmts.front()->loopBand.size();
-  for (const PolyhedralStmt *stmt : stmts) {
-    if (!sameLoopBand(*stmts.front(), *stmt)) {
-      error = "unsupported_mixed_depth_schedule";
-      return nullptr;
-    }
-    if (stmt->loopBand.size() != nDim) {
-      error = "unsupported_mixed_depth_schedule";
-      return nullptr;
-    }
-  }
-
-  isl_schedule *seq = nullptr;
-  for (const PolyhedralStmt *stmt : stmts) {
-    isl_schedule *leaf = buildStmtLeaf(ctx, *stmt, error);
-    if (!leaf) {
-      if (seq)
-        isl_schedule_free(seq);
-      return nullptr;
-    }
-    seq = seq ? isl_schedule_sequence(seq, leaf) : leaf;
-  }
-
-  return wrapLoopBands(seq, nDim, error);
-}
-
-static isl_multi_union_pw_aff *mapToBlockThenLoops(isl_union_set *uset,
-                                                   unsigned blockOrder,
-                                                   unsigned nLoopDim) {
-  if (!uset || isl_union_set_is_empty(uset))
-    return nullptr;
-
-  isl_ctx *ctx = isl_union_set_get_ctx(uset);
-  isl_union_pw_multi_aff *res =
-      isl_union_pw_multi_aff_empty(isl_union_set_get_space(uset));
-  isl_set_list *bsetlist = isl_union_set_get_set_list(uset);
-  const unsigned nSets = static_cast<unsigned>(isl_set_list_size(bsetlist));
-  const unsigned outDims = nLoopDim + 1;
-  for (unsigned i = 0; i < nSets; ++i) {
-    isl_set *set = isl_set_list_get_at(bsetlist, i);
-    unsigned dim = static_cast<unsigned>(isl_set_dim(set, isl_dim_set));
-    if (dim < nLoopDim) {
-      isl_set_free(set);
-      isl_set_list_free(bsetlist);
-      isl_union_pw_multi_aff_free(res);
-      isl_union_set_free(uset);
-      return nullptr;
-    }
-    isl_space *domSpace = isl_set_get_space(set);
-    isl_space *outSpace = isl_space_set_alloc(ctx, 0, outDims);
-    isl_space *mapSpace = isl_space_map_from_domain_and_range(
-        isl_space_copy(domSpace), outSpace);
-    isl_local_space *ls =
-        isl_local_space_from_space(isl_space_domain(isl_space_copy(mapSpace)));
-    isl_pw_aff_list *affs = isl_pw_aff_list_alloc(ctx, outDims);
-    isl_aff *blockAff = isl_aff_val_on_domain(
-        isl_local_space_copy(ls),
-        isl_val_int_from_si(ctx, static_cast<int>(blockOrder)));
-    affs = isl_pw_aff_list_add(affs, isl_pw_aff_from_aff(blockAff));
-    for (unsigned d = 0; d < nLoopDim; ++d) {
-      isl_pw_aff *var =
-          isl_pw_aff_var_on_domain(isl_local_space_copy(ls), isl_dim_set, d);
-      affs = isl_pw_aff_list_add(affs, var);
-    }
-    isl_local_space_free(ls);
-    isl_multi_pw_aff *mpa = isl_multi_pw_aff_from_pw_aff_list(mapSpace, affs);
-    isl_pw_multi_aff *pma = isl_pw_multi_aff_from_multi_pw_aff(mpa);
-    isl_set_free(set);
-    res = isl_union_pw_multi_aff_add_pw_multi_aff(res, pma);
-  }
-  isl_set_list_free(bsetlist);
-  isl_union_set_free(uset);
-  return isl_multi_union_pw_aff_from_union_pw_multi_aff(res);
-}
-
-static isl_schedule *buildSequentialStmtSchedule(isl_ctx *ctx,
-                                                 const PolyhedralStmt &stmt,
-                                                 unsigned blockOrder,
-                                                 std::string &error) {
-  isl_schedule *leaf = buildStmtLeaf(ctx, stmt, error);
-  if (!leaf)
-    return nullptr;
-
-  unsigned nDim = stmt.loopBand.size();
-  isl_union_set *domain = isl_schedule_get_domain(leaf);
-  if (!domain) {
-    error = "isl_schedule_get_domain failed";
-    isl_schedule_free(leaf);
-    return nullptr;
-  }
-  isl_multi_union_pw_aff *mupa = mapToBlockThenLoops(domain, blockOrder, nDim);
-  if (!mupa) {
-    error = "failed to build block-then-loop partial schedule";
-    isl_schedule_free(leaf);
-    return nullptr;
-  }
-  isl_schedule *result = isl_schedule_insert_partial_schedule(leaf, mupa);
-  if (!result)
-    error = "isl_schedule_insert_partial_schedule failed";
-  return result;
-}
-
-struct StmtRun {
-  mlir::Operation *innermostLoop = nullptr;
-  llvm::SmallVector<const PolyhedralStmt *, 4> stmts;
-};
-
-static llvm::SmallVector<StmtRun, 4>
-groupStatementsIntoRuns(llvm::ArrayRef<const PolyhedralStmt *> ordered) {
-  llvm::SmallVector<StmtRun, 4> runs;
-  for (const PolyhedralStmt *stmt : ordered) {
-    mlir::Operation *loop = innermostLoopOp(*stmt);
-    if (runs.empty() || runs.back().innermostLoop != loop) {
-      StmtRun run;
-      run.innermostLoop = loop;
-      run.stmts.push_back(stmt);
-      runs.push_back(run);
-    } else {
-      runs.back().stmts.push_back(stmt);
-    }
-  }
-  return runs;
-}
-
-static isl_schedule *buildSequentialUnionSchedule(
-    isl_ctx *ctx, llvm::ArrayRef<StmtRun> runs, std::string &error) {
-  isl_union_map *unionMap = nullptr;
-  unsigned blockOrder = 0;
-  for (const StmtRun &run : runs) {
-    if (run.stmts.size() != 1) {
-      error = "expected single-statement sequential runs";
-      if (unionMap)
-        isl_union_map_free(unionMap);
-      return nullptr;
-    }
-    const PolyhedralStmt &stmt = *run.stmts[0];
-    isl_schedule *leaf = buildStmtLeaf(ctx, stmt, error);
-    if (!leaf) {
-      if (unionMap)
-        isl_union_map_free(unionMap);
-      return nullptr;
-    }
-    isl_union_set *domain = isl_schedule_get_domain(leaf);
-    isl_schedule_free(leaf);
-    if (!domain) {
-      error = "isl_schedule_get_domain failed";
-      if (unionMap)
-        isl_union_map_free(unionMap);
-      return nullptr;
-    }
-    isl_multi_union_pw_aff *mupa =
-        mapToBlockThenLoops(domain, blockOrder, stmt.loopBand.size());
-    ++blockOrder;
-    if (!mupa) {
-      error = "failed to build block-then-loop partial schedule";
-      if (unionMap)
-        isl_union_map_free(unionMap);
-      return nullptr;
-    }
-    isl_union_map *stmtMap = isl_union_map_from_multi_union_pw_aff(mupa);
-    unionMap =
-        unionMap ? isl_union_map_union(unionMap, stmtMap) : stmtMap;
-  }
-
-  if (!unionMap) {
-    error = "empty sequential schedule union map";
-    return nullptr;
-  }
-
-  isl_union_set *domain = isl_union_map_domain(isl_union_map_copy(unionMap));
-  isl_schedule *sched = isl_schedule_from_domain(domain);
-  if (!sched) {
-    error = "isl_schedule_from_domain failed";
-    isl_union_map_free(unionMap);
-    return nullptr;
-  }
-  isl_multi_union_pw_aff *fullMupa =
-      isl_multi_union_pw_aff_from_union_map(unionMap);
-  if (!fullMupa) {
-    error = "isl_multi_union_pw_aff_from_union_map failed";
-    isl_schedule_free(sched);
-    return nullptr;
-  }
-  sched = isl_schedule_insert_partial_schedule(sched, fullMupa);
-  if (!sched)
-    error = "isl_schedule_insert_partial_schedule failed";
-  return sched;
 }
 
 static bool derivedMapLooksLikeFalseStmtFirstOrder(llvm::StringRef mapText,
@@ -466,92 +401,40 @@ void mlir::streamhls::polyhedral::buildOriginalIslSchedule(
     return;
   }
 
-  llvm::SmallVector<const PolyhedralStmt *, 8> ordered;
-  for (const PolyhedralStmt &stmt : scop.statements)
-    ordered.push_back(&stmt);
-  llvm::sort(ordered, [](const PolyhedralStmt *a, const PolyhedralStmt *b) {
-    return a->lexicalOrder < b->lexicalOrder;
-  });
-
-  if (detectMixedDepthInterleaving(ordered)) {
-    scop.originalScheduleStatus = "unsupported";
-    scop.originalScheduleReason = "unsupported_mixed_depth_schedule";
-    scop.scheduleSemanticsClass = "unsupported_mixed_depth_schedule";
+  if (!scop.func) {
+    scop.originalScheduleReason = "no func op on scop";
     return;
   }
 
-  llvm::SmallVector<StmtRun, 4> runs = groupStatementsIntoRuns(ordered);
-  bool hasInterleaved = false;
-  bool hasSequentialBlocks = false;
-  for (const StmtRun &run : runs) {
-    if (run.stmts.size() > 1)
-      hasInterleaved = true;
-    else
-      hasSequentialBlocks = true;
+  std::string buildError;
+  IrScheduleBuildCtx irCtx;
+  irCtx.ctx = ctx;
+  irCtx.scop = &scop;
+  irCtx.error = &buildError;
+  for (const PolyhedralStmt &stmt : scop.statements) {
+    if (stmt.anchor)
+      irCtx.anchorMap[stmt.anchor] = &stmt;
   }
 
-  isl_schedule *accum = nullptr;
-  std::string firstFailure;
-  unsigned blockOrder = 0;
-
-  if (!hasInterleaved && hasSequentialBlocks) {
-    std::string error;
-    accum = buildSequentialUnionSchedule(ctx, runs, error);
-    if (!accum) {
-      scop.originalScheduleReason =
-          error.empty() ? "sequential union schedule build failed" : error;
-      scop.originalScheduleStatus = "unsupported";
-      return;
-    }
-    scop.scheduleDimensionOrder = "stmt_block_then_loop_dims";
-  } else {
-    for (const StmtRun &run : runs) {
-      std::string error;
-      isl_schedule *runSched = nullptr;
-      if (run.stmts.size() > 1) {
-        runSched = buildInterleavedGroupSchedule(ctx, run.stmts, error);
-        if (runSched && hasSequentialBlocks)
-          scop.scheduleDimensionOrder = "unknown";
-        else if (runSched)
-          scop.scheduleDimensionOrder = "loop_dims_then_stmt_order";
-      } else {
-        runSched = buildSequentialStmtSchedule(ctx, *run.stmts[0], blockOrder, error);
-        if (runSched && hasInterleaved)
-          scop.scheduleDimensionOrder = "unknown";
-        else if (runSched)
-          scop.scheduleDimensionOrder = "stmt_block_then_loop_dims";
-        ++blockOrder;
-      }
-
-      if (!runSched) {
-        if (firstFailure.empty())
-          firstFailure = error.empty() ? "run schedule build failed" : error;
-        if (error == "unsupported_rank_mismatch")
-          scop.scheduleSemanticsClass = "unsupported_rank_mismatch";
-        else if (error == "unsupported_local_dims")
-          scop.scheduleSemanticsClass = "unsupported_local_dims";
-        else if (error == "unsupported_mixed_depth_schedule")
-          scop.scheduleSemanticsClass = "unsupported_mixed_depth_schedule";
-        continue;
-      }
-
-      accum = accum ? isl_schedule_sequence(accum, runSched) : runSched;
-    }
-  }
-
-  if (!accum) {
+  mlir::Block &entry = scop.func.getBody().front();
+  isl_schedule *sched = buildScheduleForBlock(&entry, 0, irCtx);
+  if (!sched) {
+    scop.originalScheduleStatus = "unsupported";
     scop.originalScheduleReason =
-        firstFailure.empty() ? "no statement schedules built" : firstFailure;
-    scop.originalScheduleStatus = "unsupported";
-    if (scop.scheduleSemanticsClass == "unavailable")
-      scop.scheduleSemanticsClass = "unavailable";
+        buildError.empty() ? "loop-tree schedule build failed" : buildError;
+    if (irCtx.sawIrregularCtrl)
+      scop.scheduleSemanticsClass = "unsupported_mixed_depth_schedule";
+    else if (buildError == "unsupported_rank_mismatch")
+      scop.scheduleSemanticsClass = "unsupported_rank_mismatch";
+    else if (buildError == "unsupported_local_dims")
+      scop.scheduleSemanticsClass = "unsupported_local_dims";
     return;
   }
 
-  scop.originalSchedule = OwnedIslSchedule(accum);
+  scop.originalSchedule = OwnedIslSchedule(sched);
   scop.originalScheduleText = scop.originalSchedule.toString();
 
-  isl_union_map *derived = isl_schedule_get_map(isl_schedule_copy(accum));
+  isl_union_map *derived = isl_schedule_get_map(isl_schedule_copy(sched));
   if (derived) {
     scop.derivedScheduleMapText =
         islObjectToCString(isl_union_map_to_str(derived));
@@ -559,13 +442,31 @@ void mlir::streamhls::polyhedral::buildOriginalIslSchedule(
   } else {
     scop.derivedScheduleMapText =
         unavailableIslText("isl_schedule_get_map failed");
+    scop.originalScheduleStatus = "unsupported";
+    scop.originalScheduleReason = "isl_schedule_get_map failed";
+    return;
   }
 
-  if (hasInterleaved && !hasSequentialBlocks) {
+  unsigned minDepth = 0;
+  unsigned maxDepth = 0;
+  classifyLoopDepths(scop, minDepth, maxDepth);
+  const bool mixedDepth = minDepth != maxDepth;
+
+  if (mixedDepth)
+    scop.scheduleSemanticsClass = "faithful_mixed_regular_nest";
+  else
+    scop.scheduleSemanticsClass = "faithful_simple_loop_nest";
+
+  if (mixedDepth)
+    scop.scheduleDimensionOrder = "loop_tree_mixed_nest";
+  else if (scopHasSameDepthInterleavedStmts(scop))
     scop.scheduleDimensionOrder = "loop_dims_then_stmt_order";
-    unsigned nDim = ordered.front()->loopBand.size();
+  else
+    scop.scheduleDimensionOrder = "loop_tree_mixed_nest";
+
+  if (!mixedDepth && scopHasSameDepthInterleavedStmts(scop)) {
     if (derivedMapLooksLikeFalseStmtFirstOrder(scop.derivedScheduleMapText,
-                                               nDim)) {
+                                               maxDepth)) {
       scop.scheduleFalseOrderGuard = true;
       scop.originalScheduleStatus = "unsupported";
       scop.originalScheduleReason = "schedule_false_order_guard";
@@ -573,46 +474,10 @@ void mlir::streamhls::polyhedral::buildOriginalIslSchedule(
       scop.scheduleSource = "unavailable";
       return;
     }
-    scop.scheduleSemanticsClass = "faithful_simple_loop_nest";
-    scop.originalScheduleStatus = "available";
-    scop.scheduleSource = "isl_schedule_tree";
-    return;
   }
 
-  if (!hasInterleaved && hasSequentialBlocks && !firstFailure.empty()) {
-    scop.scheduleSemanticsClass = "partial_mixed_depth";
-    scop.originalScheduleStatus = "partial";
-    scop.scheduleSource = "unavailable";
-    scop.originalScheduleReason = firstFailure;
-    return;
-  }
-
-  if (!hasInterleaved && hasSequentialBlocks) {
-    scop.scheduleDimensionOrder = "stmt_block_then_loop_dims";
-    scop.scheduleSemanticsClass = "faithful_simple_loop_nest";
-    scop.originalScheduleStatus = "available";
-    scop.scheduleSource = "isl_schedule_tree";
-    return;
-  }
-
-  if (hasInterleaved && hasSequentialBlocks) {
-    scop.scheduleSemanticsClass = "partial_mixed_depth";
-    scop.originalScheduleStatus = "partial";
-    scop.scheduleSource = "unavailable";
-    scop.originalScheduleReason =
-        "mixed interleaved and sequential loop blocks";
-    if (hasInterleaved) {
-      unsigned nDim = ordered.front()->loopBand.size();
-      if (derivedMapLooksLikeFalseStmtFirstOrder(scop.derivedScheduleMapText,
-                                                 nDim))
-        scop.scheduleFalseOrderGuard = true;
-    }
-    return;
-  }
-
-  scop.scheduleSemanticsClass = "unavailable";
-  scop.originalScheduleStatus = "unsupported";
-  scop.scheduleSource = "unavailable";
+  scop.originalScheduleStatus = "available";
+  scop.scheduleSource = "isl_schedule_tree";
 }
 
 isl_union_map *mlir::streamhls::polyhedral::resolveDependenceScheduleMap(

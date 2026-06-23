@@ -2098,7 +2098,34 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     printJsonString(stmt.domainTupleName, os);
     os << ", \"kind\": ";
     printJsonString(stringifyStatementKind(stmt.kind), os);
-    os << ", \"lexical_order\": " << stmt.lexicalOrder << ", \"domain\": ";
+    os << ", \"lexical_order\": " << stmt.lexicalOrder;
+    os << ", \"schedule_site\": {";
+    os << "\"schedule_site_class\": ";
+    printJsonString(stmt.scheduleSite.scheduleSiteClass, os);
+    os << ", \"local_order\": " << stmt.scheduleSite.localOrder;
+    os << ", \"loop_iv_names\": [";
+    for (auto ivIt = stmt.scheduleSite.loopIvNames.begin();
+         ivIt != stmt.scheduleSite.loopIvNames.end(); ++ivIt) {
+      if (ivIt != stmt.scheduleSite.loopIvNames.begin())
+        os << ", ";
+      printJsonString(*ivIt, os);
+    }
+    os << "], \"loop_depths\": [";
+    for (auto dIt = stmt.scheduleSite.loopDepths.begin();
+         dIt != stmt.scheduleSite.loopDepths.end(); ++dIt) {
+      if (dIt != stmt.scheduleSite.loopDepths.begin())
+        os << ", ";
+      os << *dIt;
+    }
+    os << "], \"block_order_path\": [";
+    for (auto bIt = stmt.scheduleSite.blockOrderPath.begin();
+         bIt != stmt.scheduleSite.blockOrderPath.end(); ++bIt) {
+      if (bIt != stmt.scheduleSite.blockOrderPath.begin())
+        os << ", ";
+      os << *bIt;
+    }
+    os << "]}";
+    os << ", \"domain\": ";
     printJsonString(stmt.domainText, os);
     os << ", \"isl_domain\": ";
     printJsonString(stmt.islDomainText, os);

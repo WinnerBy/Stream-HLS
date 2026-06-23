@@ -67,6 +67,10 @@ SYNTHETIC_KERNELS=(
   schedule_semantics_nested_loop
   schedule_semantics_mixed_depth_unsupported
   schedule_semantics_false_order_guard
+  schedule_mixed_stmt_inner_loop
+  schedule_mixed_two_inner_loops
+  schedule_mixed_sequential_loops
+  schedule_mixed_unsupported_irregular
 )
 
 SELECTED_POLYBENCH=(

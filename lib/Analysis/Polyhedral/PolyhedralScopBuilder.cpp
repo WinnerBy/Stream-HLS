@@ -200,8 +200,10 @@ struct BuilderContext {
     stmt.rootOp = rootOp;
     stmt.block = block;
     stmt.lexicalOrder = lexicalOrder++;
-    if (anchor)
+    if (anchor) {
       collectEnclosingLoopBand(anchor, func, stmt.loopBand);
+      populateScheduleSite(stmt, func);
+    }
     return stmt;
   }
 

@@ -346,3 +346,14 @@ analysis_docs/50_original_schedule_semantics_validation.md
 ```
 
 Schedule dimension order corrected for interleaved same-loop nests; unsafe schedules marked partial/unsupported.
+
+## Added/Updated Round 25
+
+```text
+PolyhedralScheduleTree.cpp (MLIR loop-tree schedule builder)
+PolyhedralScheduleSite on PolyhedralStmt + populateScheduleSite
+faithful_mixed_regular_nest semantics class
+test/polyhedral_synthetic/schedule_mixed_*.mlir (4 kernels)
+docs/polyhedral_sidepath/mixed_regular_schedule_tree_construction.md
+analysis_docs/51_mixed_regular_schedule_tree_construction.md
+```

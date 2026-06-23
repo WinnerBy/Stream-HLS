@@ -86,6 +86,69 @@ void polyhedral::collectEnclosingLoopBand(
   }
 }
 
+static unsigned countBlockSiblingIndex(Block *block, Operation *target) {
+  unsigned idx = 0;
+  for (Operation &op : *block) {
+    if (&op == target)
+      return idx;
+    if (!op.hasTrait<OpTrait::IsTerminator>())
+      ++idx;
+  }
+  return 0;
+}
+
+void polyhedral::populateScheduleSite(PolyhedralStmt &stmt, func::FuncOp func) {
+  PolyhedralScheduleSite &site = stmt.scheduleSite;
+  site.stmtId = stmt.stmtId;
+  site.localOrder = stmt.lexicalOrder;
+  site.loopIvNames.clear();
+  site.loopDepths.clear();
+  site.blockOrderPath.clear();
+
+  for (unsigned i = 0; i < stmt.loopBand.size(); ++i) {
+    site.loopDepths.push_back(i);
+    std::string ivText;
+    llvm::raw_string_ostream ivOs(ivText);
+    ivOs << stmt.loopBand[i].getInductionVar();
+    site.loopIvNames.push_back(ivOs.str());
+  }
+
+  if (stmt.anchor && stmt.block) {
+    site.blockOrderPath.push_back(countBlockSiblingIndex(stmt.block, stmt.anchor));
+    Block *block = stmt.block;
+    Operation *parent = block->getParentOp();
+    while (parent && parent != func.getOperation()) {
+      if (auto forOp = dyn_cast<affine::AffineForOp>(parent)) {
+        Block *parentBlock = forOp->getBlock();
+        site.blockOrderPath.insert(
+            site.blockOrderPath.begin(),
+            countBlockSiblingIndex(parentBlock, forOp.getOperation()));
+        parent = parentBlock->getParentOp();
+      } else {
+        if (auto *region = parent->getParentRegion())
+          parent = region->getParentOp();
+        else
+          break;
+      }
+    }
+  }
+
+  switch (stmt.kind) {
+  case StatementKind::WriteRooted:
+    site.scheduleSiteClass = "leaf_store";
+    break;
+  case StatementKind::AffineBlock:
+    site.scheduleSiteClass = "affine_block";
+    break;
+  case StatementKind::AccessCentric:
+    site.scheduleSiteClass = "access_centric";
+    break;
+  default:
+    site.scheduleSiteClass = stringifyStatementKind(stmt.kind);
+    break;
+  }
+}
+
 std::string polyhedral::buildScheduleText(
     const SmallVectorImpl<affine::AffineForOp> &band, unsigned lexicalOrder) {
   std::string text;
