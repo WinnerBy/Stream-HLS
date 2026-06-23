@@ -4,6 +4,7 @@
 #include "streamhls/Analysis/Polyhedral/IslConversion.h"
 #include "streamhls/Analysis/Polyhedral/IslCtxOwner.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
@@ -632,12 +633,20 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
     ctx.scop.reductions =
         detectPolyhedralReductions(ctx.scop, ctx.scop.dataflowGraph);
     applyReductionDiagnostics(ctx.scop, ctx.scop.dataflowGraph);
+    ctx.scop.arrayBankingDiagnostics = detectArrayBankingDiagnostics(
+        ctx.scop, ctx.scop.dataflowGraph);
+    ctx.scop.arrayBankingSummary =
+        summarizeArrayBankingDiagnostics(ctx.scop.arrayBankingDiagnostics);
+    applyArrayBankingFeatures(ctx.scop.dataflowGraph.features,
+                              ctx.scop.arrayBankingSummary);
   }
   if (options.dumpPartitionOpportunities || options.dumpHlsPrepPlan) {
     ctx.scop.partitionOpportunities = detectPolyhedralPartitionOpportunities(
         ctx.scop, ctx.scop.dataflowGraph);
     ctx.scop.dseFeatures = computePolyhedralDseFeatures(
         ctx.scop, ctx.scop.partitionOpportunities);
+    applyArrayBankingDseFeatures(ctx.scop.dseFeatures,
+                                 ctx.scop.arrayBankingSummary);
   }
   if (options.dumpHlsPrepPlan)
     ctx.scop.hlsPrepPlan = buildPolyhedralHlsPrepPlan(ctx.scop);

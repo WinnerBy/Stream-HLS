@@ -8,6 +8,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependence.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceFact.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
@@ -51,6 +52,8 @@ struct PolyhedralScop {
   PolyhedralDataflowGraph dataflowGraph;
   llvm::SmallVector<PolyhedralReductionCandidate, 8> reductions;
   PolyhedralReductionLegalitySummary reductionLegalitySummary;
+  llvm::SmallVector<PolyhedralArrayBankingDiagnostic, 8> arrayBankingDiagnostics;
+  PolyhedralArrayBankingSummary arrayBankingSummary;
   llvm::SmallVector<PolyhedralPartitionOpportunity, 16> partitionOpportunities;
   PolyhedralDseFeatures dseFeatures;
   PolyhedralHlsPrepPlan hlsPrepPlan;

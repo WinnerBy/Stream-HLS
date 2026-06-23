@@ -1,5 +1,6 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 
+#include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
@@ -233,6 +234,45 @@ mlir::streamhls::polyhedral::buildPolyhedralHlsPrepPlan(
     else if (reduction.legalityStatus ==
              PolyhedralReductionLegalityStatus::Isolatable)
       ++readyHints;
+    else
+      ++experimentalHints;
+  }
+
+  for (const PolyhedralArrayBankingDiagnostic &banking :
+       scop.arrayBankingDiagnostics) {
+    if (banking.status == PolyhedralBankingLegalityStatus::Unknown)
+      continue;
+    llvm::SmallVector<unsigned, 1> memrefs;
+    if (banking.memrefId >= 0)
+      memrefs.push_back(static_cast<unsigned>(banking.memrefId));
+
+    std::string readiness = "experimental";
+    std::string confidence = "low";
+    switch (banking.status) {
+    case PolyhedralBankingLegalityStatus::Bankable:
+      readiness = "partial";
+      confidence = "medium";
+      break;
+    case PolyhedralBankingLegalityStatus::MaybeBankable:
+      readiness = "experimental";
+      confidence = "medium";
+      break;
+    case PolyhedralBankingLegalityStatus::Blocked:
+      readiness = "not_ready";
+      confidence = "high";
+      break;
+    case PolyhedralBankingLegalityStatus::Unknown:
+      break;
+    }
+
+    std::string action = stringifyBankingLegalityStatus(banking.status);
+    if (banking.suggestedDim >= 0)
+      action += "_dim" + std::to_string(banking.suggestedDim);
+
+    addHint(plan, "array_banking", action, readiness, confidence,
+            banking.reason, {}, {}, memrefs);
+    if (banking.status == PolyhedralBankingLegalityStatus::Bankable)
+      ++partialHints;
     else
       ++experimentalHints;
   }

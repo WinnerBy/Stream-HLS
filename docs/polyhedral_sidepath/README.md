@@ -38,6 +38,7 @@ Files:
 | `guard_to_domain_conversion.md` | affine.if guard-to-domain status + footprint enablement (Round 18) |
 | `schedule_filtered_waw_and_symbolic_distance.md` | schedule-filtered WAW + symbolic distance (Round 19) |
 | `reduction_legality_diagnostics.md` | reduction legality evidence + isolation planning (Round 20) |
+| `array_banking_legality_diagnostics.md` | array banking legality diagnostics (Round 21) |
 | `reduction_diagnostics.md` | index: Round 9 detection + Round 20 legality |
 | `hls_preparation_plan.md` | HLS prep hints including reduction legality (Round 20) |
 | `regression_baseline.md` | sidepath regression summary expectations |

@@ -288,3 +288,23 @@ analysis_docs/46_reduction_legality_diagnostics.md
 ```
 
 Reduction legality diagnostics combining dependence/distance/WAW/footprint/guard evidence. Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 21
+
+```text
+include/streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h
+lib/Analysis/Polyhedral/PolyhedralArrayBanking.cpp
+PolyhedralScop.h: arrayBankingDiagnostics, arrayBankingSummary
+PolyhedralDataflowGraph.h / PolyhedralPartition.h: banking feature counters
+PolyhedralPartition.cpp: banking-aware partition opportunities
+PolyhedralHlsPrep.cpp: array_banking hints
+PolyhedralDump.cpp: array_banking_diagnostics JSON/human
+test/polyhedral_synthetic: banking_2d_column_partition, banking_2d_row_partition,
+  banking_overlap_blocked, banking_guarded_partition, banking_symbolic_bounds,
+  banking_reduction_interaction
+scripts/run_polyhedral_sidepath_baseline.sh
+docs/polyhedral_sidepath/array_banking_legality_diagnostics.md
+analysis_docs/47_array_banking_legality_diagnostics.md
+```
+
+Array banking legality diagnostics. Default pipeline and HLS C unchanged.

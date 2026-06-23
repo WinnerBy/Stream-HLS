@@ -1,6 +1,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralScop.h"
@@ -323,6 +324,49 @@ mlir::streamhls::polyhedral::detectPolyhedralPartitionOpportunities(
     appendUnique(opp.reductionIds, reduction.reductionId);
     if (reduction.memrefId >= 0)
       appendUnique(opp.memrefIds, static_cast<unsigned>(reduction.memrefId));
+    opportunities.push_back(std::move(opp));
+  }
+
+  for (const PolyhedralArrayBankingDiagnostic &banking :
+       scop.arrayBankingDiagnostics) {
+    if (banking.status == PolyhedralBankingLegalityStatus::Unknown)
+      continue;
+
+    PolyhedralPartitionConfidence conf = PolyhedralPartitionConfidence::Low;
+    switch (banking.status) {
+    case PolyhedralBankingLegalityStatus::Bankable:
+      conf = PolyhedralPartitionConfidence::High;
+      break;
+    case PolyhedralBankingLegalityStatus::MaybeBankable:
+      conf = PolyhedralPartitionConfidence::Medium;
+      break;
+    case PolyhedralBankingLegalityStatus::Blocked:
+      conf = PolyhedralPartitionConfidence::Low;
+      break;
+    case PolyhedralBankingLegalityStatus::Unknown:
+      break;
+    }
+
+    PolyhedralPartitionRecommendation rec =
+        banking.readConflictClass == "broadcast_candidate"
+            ? PolyhedralPartitionRecommendation::BroadcastFanout
+            : PolyhedralPartitionRecommendation::MemoryBackedEdge;
+
+    std::string evidence =
+        "banking=" + std::to_string(banking.bankingId) + " memref=M" +
+        std::to_string(banking.memrefId) + " status=" +
+        stringifyBankingLegalityStatus(banking.status);
+    if (banking.suggestedDim >= 0)
+      evidence += " dim=" + std::to_string(banking.suggestedDim);
+    if (!banking.blockerClass.empty())
+      evidence += " blocker=" + banking.blockerClass;
+
+    PolyhedralPartitionOpportunity opp = makeOpportunity(
+        nextId++, rec, conf, banking.reason, evidence, coverageComplete,
+        banking.blockerClass == "waw_exists",
+        banking.blockerClass == "unconverted_guard", false);
+    if (banking.memrefId >= 0)
+      appendUnique(opp.memrefIds, static_cast<unsigned>(banking.memrefId));
     opportunities.push_back(std::move(opp));
   }
 

@@ -183,6 +183,15 @@ struct PolyhedralDataflowFeatures {
   unsigned reductionWawBlockerCount = 0;
   unsigned reductionSymbolicDistanceCount = 0;
   unsigned reductionGuardedUpdateCount = 0;
+  unsigned arrayBankingCandidateCount = 0;
+  unsigned arrayBankingBankableCount = 0;
+  unsigned arrayBankingMaybeCount = 0;
+  unsigned arrayBankingBlockedCount = 0;
+  unsigned arrayBankingUnknownCount = 0;
+  unsigned arrayBankingDimInferredCount = 0;
+  unsigned arrayBankingWawBlockerCount = 0;
+  unsigned arrayBankingGuardBlockerCount = 0;
+  unsigned arrayBankingReductionInteractionCount = 0;
   llvm::StringMap<unsigned> unsupportedReasonHistogram;
 };
 

@@ -8,6 +8,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralDependenceDistance.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralHlsPrep.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 
@@ -593,6 +594,24 @@ static void printDataflowGraphHuman(const PolyhedralDataflowGraph &graph,
      << features.reductionSymbolicDistanceCount << "\n";
   os << "      reduction_guarded_update_count: "
      << features.reductionGuardedUpdateCount << "\n";
+  os << "      array_banking_candidate_count: "
+     << features.arrayBankingCandidateCount << "\n";
+  os << "      array_banking_bankable_count: "
+     << features.arrayBankingBankableCount << "\n";
+  os << "      array_banking_maybe_count: "
+     << features.arrayBankingMaybeCount << "\n";
+  os << "      array_banking_blocked_count: "
+     << features.arrayBankingBlockedCount << "\n";
+  os << "      array_banking_unknown_count: "
+     << features.arrayBankingUnknownCount << "\n";
+  os << "      array_banking_dim_inferred_count: "
+     << features.arrayBankingDimInferredCount << "\n";
+  os << "      array_banking_waw_blocker_count: "
+     << features.arrayBankingWawBlockerCount << "\n";
+  os << "      array_banking_guard_blocker_count: "
+     << features.arrayBankingGuardBlockerCount << "\n";
+  os << "      array_banking_reduction_interaction_count: "
+     << features.arrayBankingReductionInteractionCount << "\n";
   os << "      guarded_node_count: " << features.guardedNodeCount << "\n";
   os << "      symbolic_node_count: " << features.symbolicNodeCount << "\n";
   os << "      max_loop_depth: " << features.maxLoopDepth << "\n";
@@ -776,6 +795,24 @@ static void printDataflowGraphJson(const PolyhedralDataflowGraph &graph,
      << features.reductionSymbolicDistanceCount
      << ",\n      \"reduction_guarded_update_count\": "
      << features.reductionGuardedUpdateCount
+     << ",\n      \"array_banking_candidate_count\": "
+     << features.arrayBankingCandidateCount
+     << ",\n      \"array_banking_bankable_count\": "
+     << features.arrayBankingBankableCount
+     << ",\n      \"array_banking_maybe_count\": "
+     << features.arrayBankingMaybeCount
+     << ",\n      \"array_banking_blocked_count\": "
+     << features.arrayBankingBlockedCount
+     << ",\n      \"array_banking_unknown_count\": "
+     << features.arrayBankingUnknownCount
+     << ",\n      \"array_banking_dim_inferred_count\": "
+     << features.arrayBankingDimInferredCount
+     << ",\n      \"array_banking_waw_blocker_count\": "
+     << features.arrayBankingWawBlockerCount
+     << ",\n      \"array_banking_guard_blocker_count\": "
+     << features.arrayBankingGuardBlockerCount
+     << ",\n      \"array_banking_reduction_interaction_count\": "
+     << features.arrayBankingReductionInteractionCount
      << ",\n      \"guarded_node_count\": " << features.guardedNodeCount
      << ",\n      \"symbolic_node_count\": " << features.symbolicNodeCount
      << ",\n      \"max_loop_depth\": " << features.maxLoopDepth
@@ -963,6 +1000,90 @@ static void printReductionsJson(llvm::ArrayRef<PolyhedralReductionCandidate> red
     printJsonString(reduction.legalityReason, os);
     os << "}";
     if (pair.index() + 1 != reductions.size())
+      os << ",";
+    os << "\n";
+  }
+  os << "    ]\n  },\n";
+}
+
+static void printArrayBankingHuman(
+    llvm::ArrayRef<PolyhedralArrayBankingDiagnostic> diagnostics,
+    bool enabled, llvm::raw_ostream &os) {
+  os << "  array_banking_diagnostics:\n";
+  os << "    enabled: " << (enabled ? "true" : "false") << "\n";
+  if (!enabled)
+    return;
+  for (const PolyhedralArrayBankingDiagnostic &banking : diagnostics) {
+    os << "    - banking_id: " << banking.bankingId << "\n";
+    os << "      memref: M" << banking.memrefId << "\n";
+    os << "      status: "
+       << stringifyBankingLegalityStatus(banking.status) << "\n";
+    os << "      suggested_kind: "
+       << stringifyBankingPartitionKind(banking.suggestedKind) << "\n";
+    os << "      suggested_dim: " << banking.suggestedDim << "\n";
+    os << "      read_conflict_class: " << banking.readConflictClass << "\n";
+    os << "      write_conflict_class: " << banking.writeConflictClass << "\n";
+    os << "      footprint_class: " << banking.footprintClass << "\n";
+    os << "      guard_class: " << banking.guardClass << "\n";
+    os << "      waw_class: " << banking.wawClass << "\n";
+    os << "      reduction_class: " << banking.reductionClass << "\n";
+    os << "      blocker_class: " << banking.blockerClass << "\n";
+    os << "      related_access_instances:";
+    printUnsignedList(banking.relatedAccessInstanceIds, os);
+    os << "\n      related_footprint_ids:";
+    printUnsignedList(banking.relatedFootprintIds, os);
+    os << "\n      related_waw_diagnostic_ids:";
+    printUnsignedList(banking.relatedWawDiagnosticIds, os);
+    os << "\n      related_reduction_ids:";
+    printUnsignedList(banking.relatedReductionIds, os);
+    os << "\n      reason: " << banking.reason << "\n";
+  }
+}
+
+static void printArrayBankingJson(
+    llvm::ArrayRef<PolyhedralArrayBankingDiagnostic> diagnostics,
+    bool enabled, llvm::raw_ostream &os) {
+  os << "  \"array_banking_diagnostics\": {\n";
+  os << "    \"enabled\": " << (enabled ? "true" : "false");
+  if (!enabled) {
+    os << "\n  },\n";
+    return;
+  }
+  os << ",\n    \"candidates\": [\n";
+  for (auto pair : llvm::enumerate(diagnostics)) {
+    const PolyhedralArrayBankingDiagnostic &banking = pair.value();
+    os << "      {\"banking_id\": " << banking.bankingId
+       << ", \"memref\": " << banking.memrefId << ", \"status\": ";
+    printJsonString(stringifyBankingLegalityStatus(banking.status), os);
+    os << ", \"suggested_kind\": ";
+    printJsonString(stringifyBankingPartitionKind(banking.suggestedKind), os);
+    os << ", \"suggested_dim\": " << banking.suggestedDim
+       << ", \"read_conflict_class\": ";
+    printJsonString(banking.readConflictClass, os);
+    os << ", \"write_conflict_class\": ";
+    printJsonString(banking.writeConflictClass, os);
+    os << ", \"footprint_class\": ";
+    printJsonString(banking.footprintClass, os);
+    os << ", \"guard_class\": ";
+    printJsonString(banking.guardClass, os);
+    os << ", \"waw_class\": ";
+    printJsonString(banking.wawClass, os);
+    os << ", \"reduction_class\": ";
+    printJsonString(banking.reductionClass, os);
+    os << ", \"blocker_class\": ";
+    printJsonString(banking.blockerClass, os);
+    os << ", \"related_access_instances\": [";
+    printUnsignedListJson(banking.relatedAccessInstanceIds, os);
+    os << "], \"related_footprint_ids\": [";
+    printUnsignedListJson(banking.relatedFootprintIds, os);
+    os << "], \"related_waw_diagnostic_ids\": [";
+    printUnsignedListJson(banking.relatedWawDiagnosticIds, os);
+    os << "], \"related_reduction_ids\": [";
+    printUnsignedListJson(banking.relatedReductionIds, os);
+    os << "], \"reason\": ";
+    printJsonString(banking.reason, os);
+    os << "}";
+    if (pair.index() + 1 != diagnostics.size())
       os << ",";
     os << "\n";
   }
@@ -1175,6 +1296,24 @@ static void printDseFeaturesJson(const PolyhedralDseFeatures &features,
      << features.equalReadFootprintBroadcastCount
      << ",\n    \"disjoint_read_footprint_partition_candidate_count\": "
      << features.disjointReadFootprintPartitionCandidateCount
+     << ",\n    \"array_banking_candidate_count\": "
+     << features.arrayBankingCandidateCount
+     << ",\n    \"array_banking_bankable_count\": "
+     << features.arrayBankingBankableCount
+     << ",\n    \"array_banking_maybe_count\": "
+     << features.arrayBankingMaybeCount
+     << ",\n    \"array_banking_blocked_count\": "
+     << features.arrayBankingBlockedCount
+     << ",\n    \"array_banking_unknown_count\": "
+     << features.arrayBankingUnknownCount
+     << ",\n    \"array_banking_dim_inferred_count\": "
+     << features.arrayBankingDimInferredCount
+     << ",\n    \"array_banking_waw_blocker_count\": "
+     << features.arrayBankingWawBlockerCount
+     << ",\n    \"array_banking_guard_blocker_count\": "
+     << features.arrayBankingGuardBlockerCount
+     << ",\n    \"array_banking_reduction_interaction_count\": "
+     << features.arrayBankingReductionInteractionCount
      << ",\n    \"partition_opportunity_counts\": {"
      << "\"split_producer_consumer\": " << parts.splitProducerConsumer
      << ", \"keep_fused\": " << parts.keepFused
@@ -1467,6 +1606,32 @@ static void printSidepathSummaryBlocks(const PolyhedralScop &scop,
      << ",\n    \"reduction_record_count\": " << scop.reductions.size()
      << "\n  },\n";
 
+  const PolyhedralArrayBankingSummary &banking = scop.arrayBankingSummary;
+  os << "  \"array_banking_summary\": {\n";
+  os << "    \"status\": ";
+  printJsonString(dumpDataflowGraph ? "available" : "unavailable", os);
+  os << ",\n    \"enabled\": " << (dumpDataflowGraph ? "true" : "false")
+     << ",\n    \"array_banking_candidate_count\": "
+     << banking.arrayBankingCandidateCount
+     << ",\n    \"array_banking_bankable_count\": "
+     << banking.arrayBankingBankableCount
+     << ",\n    \"array_banking_maybe_count\": "
+     << banking.arrayBankingMaybeCount
+     << ",\n    \"array_banking_blocked_count\": "
+     << banking.arrayBankingBlockedCount
+     << ",\n    \"array_banking_unknown_count\": "
+     << banking.arrayBankingUnknownCount
+     << ",\n    \"array_banking_dim_inferred_count\": "
+     << banking.arrayBankingDimInferredCount
+     << ",\n    \"array_banking_waw_blocker_count\": "
+     << banking.arrayBankingWawBlockerCount
+     << ",\n    \"array_banking_guard_blocker_count\": "
+     << banking.arrayBankingGuardBlockerCount
+     << ",\n    \"array_banking_reduction_interaction_count\": "
+     << banking.arrayBankingReductionInteractionCount
+     << ",\n    \"banking_record_count\": "
+     << scop.arrayBankingDiagnostics.size() << "\n  },\n";
+
   static const PolyhedralPartitionOpportunityCounts kEmptyPartitionCounts;
   const auto &parts = dumpPartitionOpportunities ? dse.partitionOpportunities
                                                  : kEmptyPartitionCounts;
@@ -1618,6 +1783,7 @@ void polyhedral::dumpPolyhedralScopHuman(const PolyhedralScop &scop,
   printAccessFootprintsHuman(scop, os);
   printDataflowGraphHuman(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsHuman(scop.reductions, dumpDataflowGraph, os);
+  printArrayBankingHuman(scop.arrayBankingDiagnostics, dumpDataflowGraph, os);
   printPartitionOpportunitiesHuman(scop.partitionOpportunities,
                                    dumpPartitionOpportunities, os);
   printDseFeaturesHuman(scop.dseFeatures, dumpPartitionOpportunities, os);
@@ -1822,6 +1988,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
   printWawDiagnosticsJson(scop, computeDeps, os);
   printDataflowGraphJson(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsJson(scop.reductions, dumpDataflowGraph, os);
+  printArrayBankingJson(scop.arrayBankingDiagnostics, dumpDataflowGraph, os);
   printPartitionOpportunitiesJson(scop.partitionOpportunities,
                                   dumpPartitionOpportunities, os);
   printDseFeaturesJson(scop.dseFeatures, dumpPartitionOpportunities, os);

@@ -50,3 +50,6 @@ under `dump-hls-prep-plan`. See `pdfg_comparison_and_hls_prep.md`.
 
 Round 13 audit: partition `high` downgraded when `distanceSource=text_fallback`.
 See `polyhedral_core_audit.md`.
+
+Round 21: per-memref array banking diagnostics feed additional partition
+opportunities with banking evidence. See `array_banking_legality_diagnostics.md`.

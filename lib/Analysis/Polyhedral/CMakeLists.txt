@@ -13,6 +13,7 @@ add_mlir_library(MLIR_StreamHLS_Polyhedral
   PolyhedralDump.cpp
   PolyhedralIds.cpp
   PolyhedralReduction.cpp
+  PolyhedralArrayBanking.cpp
   PolyhedralPartition.cpp
   PolyhedralHlsPrep.cpp
   PolyhedralScop.cpp

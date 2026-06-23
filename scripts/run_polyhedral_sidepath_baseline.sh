@@ -39,6 +39,12 @@ SYNTHETIC_KERNELS=(
   reduction_external_waw_blocker
   reduction_disjoint_output_write
   reduction_symbolic_distance
+  banking_2d_column_partition
+  banking_2d_row_partition
+  banking_overlap_blocked
+  banking_guarded_partition
+  banking_symbolic_bounds
+  banking_reduction_interaction
   non_reduction_same_memref
   guarded_accumulator
   guarded_positive_index
@@ -183,6 +189,8 @@ fields = [
     "edge_count", "exact_edges", "fifo_yes", "fifo_maybe", "fifo_no",
     "reduction_count", "partial_sum_count", "reduction_isolatable",
     "reduction_maybe", "reduction_blocked", "reduction_waw_blockers",
+    "banking_count", "banking_bankable", "banking_maybe", "banking_blocked",
+    "banking_dim_inferred",
     "split_pc", "isolate_reduction",
     "broadcast_fanout", "memory_backed", "avoid_partition", "hls_prep_readiness",
     "unsupported_count", "notes",
@@ -211,6 +219,7 @@ for json_path in sorted(json_dir.glob("*.json")):
     pdfg = data.get("pdfg_summary", {})
     fifo = data.get("fifo_summary", {})
     reduction = data.get("reduction_summary", {})
+    banking = data.get("array_banking_summary", {})
     partition = data.get("partition_summary", {})
     hls = data.get("hls_prep_summary", {})
     unsupported = data.get("unsupported_summary", {})
@@ -229,6 +238,11 @@ for json_path in sorted(json_dir.glob("*.json")):
     row["reduction_maybe"] = reduction.get("reduction_maybe_isolatable_count", 0)
     row["reduction_blocked"] = reduction.get("reduction_blocked_count", 0)
     row["reduction_waw_blockers"] = reduction.get("reduction_waw_blocker_count", 0)
+    row["banking_count"] = banking.get("array_banking_candidate_count", 0)
+    row["banking_bankable"] = banking.get("array_banking_bankable_count", 0)
+    row["banking_maybe"] = banking.get("array_banking_maybe_count", 0)
+    row["banking_blocked"] = banking.get("array_banking_blocked_count", 0)
+    row["banking_dim_inferred"] = banking.get("array_banking_dim_inferred_count", 0)
     row["split_pc"] = partition.get("split_producer_consumer", 0)
     row["isolate_reduction"] = partition.get("isolate_reduction", 0)
     row["broadcast_fanout"] = partition.get("broadcast_fanout", 0)
