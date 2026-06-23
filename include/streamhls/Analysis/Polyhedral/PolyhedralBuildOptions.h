@@ -16,6 +16,7 @@ struct PolyhedralBuildOptions {
   unsigned prepPassCount = 0;
   std::string validationMode = "explicit-dump";
   bool computeFlowSmoke = false;
+  bool enableFlowWaw = false;
   bool dumpDataflowGraph = false;
   bool dumpPartitionOpportunities = false;
   bool dumpHlsPrepPlan = false;

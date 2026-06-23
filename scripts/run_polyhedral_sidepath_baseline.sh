@@ -12,6 +12,7 @@ OUT_DIR="${POLYHEDRAL_BASELINE_DIR:-/tmp/streamhls_polyhedral_sidepath_baseline}
 SYN_DIR="${REPO_ROOT}/test/polyhedral_synthetic"
 
 POLY_OPTS='format=json compute-deps dump-dataflow-graph dump-partition-opportunities dump-hls-prep-plan'
+FLOW_WAW_OPTS='format=json compute-deps enable-flow-waw dump-dataflow-graph dump-partition-opportunities dump-hls-prep-plan'
 INPUT_LINALG_OPTS="source-kind=input-linalg prep-pipeline=streamhls-base-kernel-pipeline(debug-point=4) prep-pass-count=18 validation-mode=primary-frontend ${POLY_OPTS}"
 
 SYNTHETIC_KERNELS=(
@@ -71,6 +72,13 @@ SYNTHETIC_KERNELS=(
   schedule_mixed_two_inner_loops
   schedule_mixed_sequential_loops
   schedule_mixed_unsupported_irregular
+  flow_waw_disabled_default
+)
+
+FLOW_WAW_KERNELS=(
+  flow_waw_simple_exists
+  flow_waw_simple_empty
+  flow_waw_untrusted_schedule_skip
 )
 
 SELECTED_POLYBENCH=(
@@ -123,6 +131,23 @@ run_synthetic() {
   fi
 }
 
+run_flow_waw_synthetic() {
+  local name="$1"
+  local file="${SYN_DIR}/${name}.mlir"
+  local json="${OUT_DIR}/json/${name}.json"
+  if [[ ! -f "${file}" ]]; then
+    record_status "${name}" "missing" "synthetic file not found"
+    return 0
+  fi
+  if "${OPT}" "${file}" \
+      -streamhls-dump-polyhedral-info="${FLOW_WAW_OPTS} sidecar-output=${json}" \
+      >/dev/null 2>"${OUT_DIR}/${name}.log"; then
+    record_status "${name}" "ok" ""
+  else
+    record_status "${name}" "failed" "see ${OUT_DIR}/${name}.log"
+  fi
+}
+
 run_polybench() {
   local bench="$1"
   local prj="${WORKSPACE_ROOT}/tests/streamhls_900_polybench_200MHz/${bench}_900/${bench}"
@@ -149,10 +174,16 @@ case "${MODE}" in
     for kernel in "${SYNTHETIC_KERNELS[@]}"; do
       run_synthetic "${kernel}"
     done
+    for kernel in "${FLOW_WAW_KERNELS[@]}"; do
+      run_flow_waw_synthetic "${kernel}"
+    done
     ;;
   selected)
     for kernel in "${SYNTHETIC_KERNELS[@]}"; do
       run_synthetic "${kernel}"
+    done
+    for kernel in "${FLOW_WAW_KERNELS[@]}"; do
+      run_flow_waw_synthetic "${kernel}"
     done
     for bench in "${SELECTED_POLYBENCH[@]}"; do
       run_polybench "${bench}"
@@ -161,6 +192,9 @@ case "${MODE}" in
   all)
     for kernel in "${SYNTHETIC_KERNELS[@]}"; do
       run_synthetic "${kernel}"
+    done
+    for kernel in "${FLOW_WAW_KERNELS[@]}"; do
+      run_flow_waw_synthetic "${kernel}"
     done
     for bench in "${SELECTED_POLYBENCH[@]}"; do
       run_polybench "${bench}"

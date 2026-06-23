@@ -135,6 +135,8 @@ def DumpPolyhedralInfo : Pass<"streamhls-dump-polyhedral-info", "func::FuncOp"> 
            /*default=*/"false", "Reserve DFG mapping diagnostics for future use">,
     Option<"computeDeps", "compute-deps", "bool",
            /*default=*/"false", "Enable optional ISL flow smoke diagnostics">,
+    Option<"enableFlowWaw", "enable-flow-waw", "bool",
+           /*default=*/"false", "Enable experimental strict WAW flow diagnostics">,
     Option<"dumpDataflowGraph", "dump-dataflow-graph", "bool",
            /*default=*/"false", "Dump polyhedral dataflow graph diagnostics">,
     Option<"dumpPartitionOpportunities", "dump-partition-opportunities", "bool",

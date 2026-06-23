@@ -6,6 +6,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralAccessFootprint.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralGuardDomain.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralAnalysisUtils.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralDataflowGraph.h"
@@ -579,10 +580,6 @@ struct BuilderContext {
     mergeUnionStats(islScheduleUnion);
 
     buildOriginalIslSchedule(scop, islCtx);
-    scop.flowBasedWawEnabled = false;
-    scop.flowBasedWawStatus =
-        "disabled; WAW flow via identical write source/sink deferred due to hang "
-        "risk (see Round 23 investigation)";
 
     if (options.computeFlowSmoke) {
       scop.dependenceFacts.clear();
@@ -636,6 +633,8 @@ PolyhedralScop PolyhedralScopBuilder::build(func::FuncOp func,
   if (options.computeFlowSmoke)
     buildScheduleFilteredWawDiagnostics(ctx.scop, ctx.islCtx,
                                         &ctx.scop.dependenceFacts);
+  if (options.computeFlowSmoke)
+    buildFlowWawDiagnostics(ctx.scop, options, ctx.scop, ctx.islCtx);
   if (options.dumpDataflowGraph || options.dumpPartitionOpportunities ||
       options.dumpHlsPrepPlan) {
     ctx.scop.dataflowGraph = buildPolyhedralDataflowGraph(ctx.scop);

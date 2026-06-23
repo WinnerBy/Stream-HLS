@@ -357,3 +357,14 @@ test/polyhedral_synthetic/schedule_mixed_*.mlir (4 kernels)
 docs/polyhedral_sidepath/mixed_regular_schedule_tree_construction.md
 analysis_docs/51_mixed_regular_schedule_tree_construction.md
 ```
+
+## Added/Updated Round 26
+
+```text
+PolyhedralFlowWawDiagnostics.h/cpp (StrictWAW-style experimental flow WAW)
+enable-flow-waw pass option (default off)
+flow_waw_diagnostics + flow_waw_summary JSON
+test/polyhedral_synthetic/flow_waw_*.mlir (4 kernels)
+docs/polyhedral_sidepath/safe_flow_based_waw_diagnostics.md
+analysis_docs/52_safe_flow_based_waw_diagnostics.md
+```

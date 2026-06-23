@@ -14,6 +14,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralStmt.h"
 #include "streamhls/Analysis/Polyhedral/IslScheduleOwner.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 #include "llvm/ADT/SmallVector.h"
 
@@ -60,6 +61,8 @@ struct PolyhedralScop {
   PolyhedralHlsPrepPlan hlsPrepPlan;
   llvm::SmallVector<PolyhedralWawDiagnostic, 32> wawDiagnostics;
   PolyhedralWawDiagnosticsSummary wawDiagnosticsSummary;
+  llvm::SmallVector<PolyhedralFlowWawDiagnostic, 32> flowWawDiagnostics;
+  PolyhedralFlowWawSummary flowWawSummary;
 
   std::string unionDomainText;
   std::string readUnionMapText;

@@ -11,6 +11,7 @@ add_mlir_library(MLIR_StreamHLS_Polyhedral
   PolyhedralDependenceFact.cpp
   PolyhedralDependenceDistance.cpp
   PolyhedralWawDiagnostics.cpp
+  PolyhedralFlowWawDiagnostics.cpp
   PolyhedralDump.cpp
   PolyhedralIds.cpp
   PolyhedralReduction.cpp

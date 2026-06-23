@@ -28,7 +28,7 @@ struct DumpPolyhedralInfo
   DumpPolyhedralInfo() = default;
   DumpPolyhedralInfo(std::string argDumpFile, std::string argSidecarOutput,
                      std::string argFormat, std::string argStageName,
-                     bool argWithDfg, bool argComputeDeps,
+                     bool argWithDfg, bool argComputeDeps, bool argEnableFlowWaw,
                      bool argDumpDataflowGraph,
                      bool argDumpPartitionOpportunities,
                      bool argDumpHlsPrepPlan, std::string argSourceKind,
@@ -40,6 +40,7 @@ struct DumpPolyhedralInfo
     stageName = argStageName;
     withDfg = argWithDfg;
     computeDeps = argComputeDeps;
+    enableFlowWaw = argEnableFlowWaw;
     dumpDataflowGraph = argDumpDataflowGraph;
     dumpPartitionOpportunities = argDumpPartitionOpportunities;
     dumpHlsPrepPlan = argDumpHlsPrepPlan;
@@ -58,6 +59,7 @@ struct DumpPolyhedralInfo
     options.prepPassCount = prepPassCount;
     options.validationMode = validationMode;
     options.computeFlowSmoke = computeDeps;
+    options.enableFlowWaw = enableFlowWaw;
     options.dumpDataflowGraph = dumpDataflowGraph;
     options.dumpPartitionOpportunities = dumpPartitionOpportunities;
     options.dumpHlsPrepPlan = dumpHlsPrepPlan;
@@ -124,12 +126,12 @@ struct DumpPolyhedralInfo
 
 std::unique_ptr<Pass> streamhls::createDumpPolyhedralInfoPass(
     std::string dumpFile, std::string sidecarOutput, std::string format,
-    std::string stageName, bool withDfg, bool computeDeps,
+    std::string stageName, bool withDfg, bool computeDeps, bool enableFlowWaw,
     bool dumpDataflowGraph, bool dumpPartitionOpportunities,
     bool dumpHlsPrepPlan, std::string sourceKind, std::string prepPipeline,
     unsigned prepPassCount, std::string validationMode) {
   return std::make_unique<DumpPolyhedralInfo>(
       dumpFile, sidecarOutput, format, stageName, withDfg, computeDeps,
-      dumpDataflowGraph, dumpPartitionOpportunities, dumpHlsPrepPlan,
-      sourceKind, prepPipeline, prepPassCount, validationMode);
+      enableFlowWaw, dumpDataflowGraph, dumpPartitionOpportunities,
+      dumpHlsPrepPlan, sourceKind, prepPipeline, prepPassCount, validationMode);
 }

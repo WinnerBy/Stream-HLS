@@ -10,6 +10,7 @@
 #include "streamhls/Analysis/Polyhedral/PolyhedralReduction.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralArrayBanking.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralPartition.h"
+#include "streamhls/Analysis/Polyhedral/PolyhedralFlowWawDiagnostics.h"
 #include "streamhls/Analysis/Polyhedral/PolyhedralWawDiagnostics.h"
 
 using namespace mlir;
@@ -400,6 +401,75 @@ static void printWawDiagnosticsJson(const PolyhedralScop &scop,
      << ",\n    \"waw_schedule_order_unknown_count\": "
      << (computeDeps ? scop.wawDiagnosticsSummary.wawScheduleOrderUnknownCount
                      : 0)
+     << "\n  },\n";
+}
+
+static void printFlowWawDiagnosticsJson(const PolyhedralScop &scop,
+                                        bool computeDeps, llvm::raw_ostream &os) {
+  os << "  \"flow_waw_diagnostics\": [\n";
+  if (computeDeps) {
+    for (auto pair : llvm::enumerate(scop.flowWawDiagnostics)) {
+      const PolyhedralFlowWawDiagnostic &diag = pair.value();
+      os << "    {\"flow_waw_id\": " << diag.flowWawId << ", \"status\": ";
+      printJsonString(stringifyFlowWawStatus(diag.status), os);
+      os << ", \"reason\": ";
+      printJsonString(diag.reason, os);
+      if (!diag.scheduleSource.empty()) {
+        os << ", \"schedule_source\": ";
+        printJsonString(diag.scheduleSource, os);
+      }
+      if (!diag.flowDependenceText.empty()) {
+        os << ", \"flow_dependence\": ";
+        printJsonString(diag.flowDependenceText, os);
+      }
+      os << ", \"related_structural_waw_count\": "
+         << diag.relatedStructuralWawCount;
+      if (diag.relatedStructuralWawId)
+        os << ", \"related_structural_waw_id\": " << diag.relatedStructuralWawId;
+      if (!diag.evidenceConsistency.empty()) {
+        os << ", \"waw_evidence_consistency\": ";
+        printJsonString(diag.evidenceConsistency, os);
+      }
+      os << "}";
+      if (pair.index() + 1 != scop.flowWawDiagnostics.size())
+        os << ",";
+      os << "\n";
+    }
+  }
+  os << "  ],\n";
+  os << "  \"flow_waw_summary\": {\n";
+  const PolyhedralFlowWawSummary &summary = scop.flowWawSummary;
+  os << "    \"enabled\": " << (summary.enabled ? "true" : "false")
+     << ",\n    \"attempted_count\": "
+     << (computeDeps ? summary.attemptedCount : 0)
+     << ",\n    \"proven_exists_count\": "
+     << (computeDeps ? summary.provenExistsCount : 0)
+     << ",\n    \"proven_empty_count\": "
+     << (computeDeps ? summary.provenEmptyCount : 0)
+     << ",\n    \"timeout_count\": "
+     << (computeDeps ? summary.timeoutCount : 0)
+     << ",\n    \"unsupported_count\": "
+     << (computeDeps ? summary.unsupportedCount : 0)
+     << ",\n    \"skipped_untrusted_schedule_count\": "
+     << (computeDeps ? summary.skippedUntrustedScheduleCount : 0)
+     << ",\n    \"skipped_complexity_guard_count\": "
+     << (computeDeps ? summary.skippedComplexityGuardCount : 0)
+     << ",\n    \"disagreement_count\": "
+     << (computeDeps ? summary.disagreementCount : 0)
+     << ",\n    \"flow_waw_enabled\": "
+     << (scop.flowBasedWawEnabled ? "true" : "false")
+     << ",\n    \"flow_waw_attempted_count\": "
+     << (computeDeps ? summary.attemptedCount : 0)
+     << ",\n    \"flow_waw_proven_exists_count\": "
+     << (computeDeps ? summary.provenExistsCount : 0)
+     << ",\n    \"flow_waw_proven_empty_count\": "
+     << (computeDeps ? summary.provenEmptyCount : 0)
+     << ",\n    \"flow_waw_timeout_count\": "
+     << (computeDeps ? summary.timeoutCount : 0)
+     << ",\n    \"flow_waw_unsupported_count\": "
+     << (computeDeps ? summary.unsupportedCount : 0)
+     << ",\n    \"flow_waw_disagreement_count\": "
+     << (computeDeps ? summary.disagreementCount : 0)
      << "\n  },\n";
 }
 
@@ -2064,6 +2134,7 @@ void polyhedral::dumpPolyhedralScopJson(const PolyhedralScop &scop,
     printDependenceFactsJson(scop.dependenceFacts, os);
   printAccessFootprintsJson(scop, os);
   printWawDiagnosticsJson(scop, computeDeps, os);
+  printFlowWawDiagnosticsJson(scop, computeDeps, os);
   printDataflowGraphJson(scop.dataflowGraph, dumpDataflowGraph, os);
   printReductionsJson(scop.reductions, dumpDataflowGraph, os);
   printArrayBankingJson(scop.arrayBankingDiagnostics, dumpDataflowGraph, os);
