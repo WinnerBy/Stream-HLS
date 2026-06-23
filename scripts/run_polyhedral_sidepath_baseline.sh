@@ -24,6 +24,10 @@ SYNTHETIC_KERNELS=(
   broadcast_equal_reads
   partitioned_reads
   footprint_unknown
+  access_2d_column_slices
+  access_2d_row_slices
+  access_2d_shifted_column
+  access_2d_diagonal
   shared
   waw_two_writes
   war_read_write

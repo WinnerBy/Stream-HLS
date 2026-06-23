@@ -34,6 +34,7 @@ Files:
 | `isl_backed_dependence_distance.md` | ISL distance extraction (Round 14) |
 | `structured_isl_dependence_edges.md` | structured ISL dependence facts (Round 15) |
 | `access_footprint_and_overlap_diagnostics.md` | ISL footprint/overlap + WAW/fanout refinement (Round 16) |
+| `multidimensional_access_relation_correction.md` | 2D access relation ISL column-order fix (Round 17) |
 | `regression_baseline.md` | sidepath regression summary expectations |
 | `validation_pipeline.md` | input-linalg → affine prep + dump commands |
 | `sidepath_manifest.md` | `analysis_docs/26_polyhedral_mvp_sidepath_file_manifest.md` |

@@ -19,4 +19,4 @@
 
 `disjoint_writes`, `overlapping_writes`, `broadcast_equal_reads`, `partitioned_reads`, `footprint_unknown`
 
-See workspace `analysis_docs/42_access_footprint_and_overlap_diagnostics.md` for full design.
+Round 17 fixes 2D access relation ISL conversion (`43_multidimensional_access_relation_correction.md`).

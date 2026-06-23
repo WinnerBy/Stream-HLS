@@ -76,6 +76,44 @@ static isl_mat *createConstraintRows(isl_ctx *ctx,
   return mat;
 }
 
+/// MLIR FlatAffineRelation stores dim vars as [domain | range]. ISL expects map
+/// constraint columns as [range | domain | div | param | const] when using
+/// isl_dim_out, isl_dim_in, isl_dim_div, isl_dim_param, isl_dim_cst.
+static isl_mat *createIslMapConstraintRows(
+    isl_ctx *ctx, const affine::FlatAffineRelation &relation, bool isEq) {
+  unsigned numRows =
+      isEq ? relation.getNumEqualities() : relation.getNumInequalities();
+  unsigned numDomain = relation.getNumDomainDims();
+  unsigned numRange = relation.getNumRangeDims();
+  unsigned numSymbolIds = relation.getNumSymbolVars();
+  unsigned numLocalIds = relation.getNumLocalVars();
+  unsigned numCols =
+      numRange + numDomain + numLocalIds + numSymbolIds + 1;
+
+  isl_mat *mat = isl_mat_alloc(ctx, numRows, numCols);
+  for (unsigned i = 0; i < numRows; i++) {
+    auto row = isEq ? relation.getEquality(i) : relation.getInequality(i);
+
+    for (unsigned j = 0; j < numRange; j++)
+      mat = isl_mat_set_element_si(
+          mat, i, j, static_cast<int64_t>(row[numDomain + j]));
+    for (unsigned j = 0; j < numDomain; j++)
+      mat = isl_mat_set_element_si(
+          mat, i, numRange + j, static_cast<int64_t>(row[j]));
+    for (unsigned j = 0; j < numLocalIds; j++)
+      mat = isl_mat_set_element_si(
+          mat, i, numRange + numDomain + j,
+          static_cast<int64_t>(row[numDomain + numRange + numSymbolIds + j]));
+    for (unsigned j = 0; j < numSymbolIds; j++)
+      mat = isl_mat_set_element_si(
+          mat, i, numRange + numDomain + numLocalIds + j,
+          static_cast<int64_t>(row[numDomain + numRange + j]));
+    mat = isl_mat_set_element_si(mat, i, numCols - 1,
+                                 static_cast<int64_t>(row[row.size() - 1]));
+  }
+  return mat;
+}
+
 static isl_space *setupSetSpace(isl_ctx *ctx,
                                 const affine::FlatAffineValueConstraints &cst,
                                 llvm::StringRef tupleName) {
@@ -348,8 +386,8 @@ IslConversionResult polyhedral::convertRelationToIslMap(
   unsigned numInDims = relation.getNumDomainDims();
   unsigned numOutDims = relation.getNumRangeDims();
   isl_ctx *ctx = ctxOwner.get();
-  isl_mat *eqMat = createConstraintRows(ctx, relation, /*isEq=*/true);
-  isl_mat *ineqMat = createConstraintRows(ctx, relation, /*isEq=*/false);
+  isl_mat *eqMat = createIslMapConstraintRows(ctx, relation, /*isEq=*/true);
+  isl_mat *ineqMat = createIslMapConstraintRows(ctx, relation, /*isEq=*/false);
   isl_space *space = setupMapSpace(ctx, relation, numInDims, numOutDims,
                                    inTupleName, outTupleName);
   isl_basic_map *bmap = isl_basic_map_from_constraint_matrices(
@@ -498,4 +536,25 @@ polyhedral::tryConvertRelationToIsl(llvm::StringRef relationText) {
   if (validated.parsed)
     return validated.text;
   return std::nullopt;
+}
+
+bool polyhedral::validateAccessRelationIslMap(llvm::StringRef islText,
+                                              unsigned expectedMemrefRank) {
+#if STREAMHLS_ENABLE_POLYHEDRAL
+  if (islText.empty() || islText.starts_with("<unavailable"))
+    return false;
+  IslCtxGuard guard;
+  isl_map *map = isl_map_read_from_str(guard.ctx, islText.str().c_str());
+  if (!map)
+    return false;
+  int outDims = isl_map_dim(map, isl_dim_out);
+  bool ok = outDims >= 0 &&
+            static_cast<unsigned>(outDims) == expectedMemrefRank;
+  isl_map_free(map);
+  return ok;
+#else
+  (void)islText;
+  (void)expectedMemrefRank;
+  return false;
+#endif
 }

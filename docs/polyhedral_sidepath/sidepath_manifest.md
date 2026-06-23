@@ -213,3 +213,18 @@ analysis_docs/42_access_footprint_and_overlap_diagnostics.md
 ```
 
 ISL access footprint and overlap diagnostics. Default pipeline and HLS C unchanged.
+
+## Added/Updated Round 17
+
+```text
+lib/Analysis/Polyhedral/IslConversion.cpp: createIslMapConstraintRows
+include/streamhls/Analysis/Polyhedral/IslConversion.h: validateAccessRelationIslMap
+PolyhedralScopBuilder.cpp: memref rank validation after ISL conversion
+test/polyhedral_synthetic: access_2d_column_slices, access_2d_row_slices,
+  access_2d_shifted_column, access_2d_diagonal
+test/polyhedral_synthetic: disjoint_writes, partitioned_reads restored to 2D
+docs/polyhedral_sidepath/multidimensional_access_relation_correction.md
+analysis_docs/43_multidimensional_access_relation_correction.md
+```
+
+Fix multidimensional access relation ISL conversion (domain/range column reorder). Default pipeline and HLS C unchanged.

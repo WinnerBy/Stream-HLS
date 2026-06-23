@@ -222,9 +222,23 @@ struct BuilderContext {
                                           instance.accessTupleName, islCtx,
                                           unsupportedReason);
     instance.symbolNames = islMap.symbolNames;
+    if (!islMap.parsed) {
+      instance.islRelationText = islMap.text;
+      if (!islMap.parseError.empty())
+        instance.islRelationText += " (" + islMap.parseError + ")";
+      return;
+    }
+
+    unsigned memrefRank = 0;
+    if (instance.memref)
+      memrefRank = cast<MemRefType>(instance.memref.getType()).getRank();
+    if (memrefRank > 0 && !validateAccessRelationIslMap(islMap.text, memrefRank)) {
+      instance.islRelationText = unavailableIslText(
+          "ISL map output rank mismatch vs memref rank");
+      return;
+    }
+
     instance.islRelationText = islMap.text;
-    if (!islMap.parsed && !islMap.parseError.empty())
-      instance.islRelationText += " (" + islMap.parseError + ")";
   }
 
   void populateIslForStatement(PolyhedralStmt &stmt) {

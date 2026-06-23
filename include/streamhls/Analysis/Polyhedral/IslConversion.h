@@ -72,6 +72,10 @@ convertSimpleAccessRelationToIslString(llvm::StringRef relationText);
 
 std::optional<std::string> tryConvertRelationToIsl(llvm::StringRef relationText);
 
+/// Returns true when parsed ISL map output dimension count matches memref rank.
+bool validateAccessRelationIslMap(llvm::StringRef islText,
+                                  unsigned expectedMemrefRank);
+
 } // namespace polyhedral
 } // namespace streamhls
 } // namespace mlir
